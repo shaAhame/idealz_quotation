@@ -152,22 +152,28 @@ async function generatePDF(q) {
 
       y = Math.max(y, ty) + 12;
 
-      // NOTES
+      // NOTES (manual bullet points - split by * or newline)
       if (q.notes) {
-        doc.rect(ML, y, W, 18).fill('#f9f9f9').stroke('#ccc');
-        y += 5;
-        doc.fontSize(8.5).font('Helvetica-Bold').fillColor('#333').text('Notes: ', ML + 4, y, { continued: true })
-          .font('Helvetica').text(q.notes);
-        y += 22;
+        const noteLines = q.notes.split(/[\n\*]/).map(s => s.trim()).filter(Boolean);
+        const notesHeight = 20 + noteLines.length * 14;
+        doc.rect(ML, y, W, notesHeight).stroke('#ccc');
+        y += 7;
+        doc.fontSize(8.5).font('Helvetica-Bold').fillColor('#333').text('NOTES', ML + 4, y);
+        y += 12;
+        noteLines.forEach(line => {
+          doc.fontSize(8).font('Helvetica').fillColor('#555').text('•  ' + line, ML + 4, y, { width: W - 8 });
+          y += 13;
+        });
+        y += 10;
       }
 
-      // TERMS
+      // TERMS & CONDITIONS (fixed bullet points)
       const termsLines = [
         'This quotation is valid only on the date of issue and subjected to availability of stock.',
         'Please write the cheques in favour of "iDealz Lanka (Pvt) Limited".',
         'Please note that the Goods will be dispatched after the cheque realization only.',
       ];
-      const termsHeight = 16 + termsLines.length * 14;
+      const termsHeight = 20 + termsLines.length * 14;
       doc.rect(ML, y, W, termsHeight).stroke('#ccc');
       y += 7;
       doc.fontSize(8.5).font('Helvetica-Bold').fillColor('#333').text('TERMS & CONDITIONS', ML + 4, y);
@@ -176,7 +182,7 @@ async function generatePDF(q) {
         doc.fontSize(8).font('Helvetica').fillColor('#555').text('•  ' + t, ML + 4, y, { width: W - 8 });
         y += 13;
       });
-      y += 10;
+      y += 12;
 
       // FOOTER
       doc.moveTo(ML, y).lineTo(555, y).lineWidth(0.5).stroke('#ccc');
