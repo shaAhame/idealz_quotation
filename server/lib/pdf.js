@@ -1,188 +1,222 @@
-// server/lib/pdf.js
+// server/lib/pdf.js - PDFKit (no browser needed)
+const PDFDocument = require('pdfkit');
 const { calcTax, TAX_LABELS } = require('./tax');
 const fs = require('fs');
 const path = require('path');
 
 const BRANCHES = {
-  Prime:   { addr: 'No. 86, Galle Road, Colombo 04',   wa: '0777243243', ph: '0112556565', maps: 'https://maps.google.com/?q=iDealz+Prime+Galle+Road+Colombo' },
-  Marino:  { addr: '590-9A, Marino Mall, Colombo 03',   wa: '0777656565', ph: '0112585758', maps: 'https://maps.google.com/?q=Marino+Mall+Colombo' },
-  Liberty: { addr: '01-64, Liberty Plaza, Colombo 03',  wa: '0777655565', ph: '0112575357', maps: 'https://maps.google.com/?q=Liberty+Plaza+Colombo' },
+  Prime:   { addr: 'No. 86, Galle Road, Colombo 04',   waD: '0777 243 243', phD: '0112 556 565' },
+  Marino:  { addr: '590-9A, Marino Mall, Colombo 03',   waD: '0777 656 565', phD: '0112 585 758' },
+  Liberty: { addr: '01-64, Liberty Plaza, Colombo 03',  waD: '0777 655 565', phD: '0112 575 357' },
 };
 
-function fmtNum(n) { return n.replace(/(\d{4})(\d{3})(\d{3})/, '$1 $2 $3'); }
-function fmtRs(v) { return 'Rs. ' + parseFloat(v || 0).toLocaleString('en-LK', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
-
-function getLogoBase64() {
-  const logoPaths = [
-    path.join(__dirname, '../../client/public/logo.png'),
-    path.join(__dirname, '../../client/dist/logo.png'),
-    path.join(__dirname, '../public/logo.png'),
-  ];
-  for (const p of logoPaths) {
-    try {
-      if (fs.existsSync(p)) {
-        return fs.readFileSync(p).toString('base64');
-      }
-    } catch {}
-  }
-  return null;
+function fmtRs(v) {
+  return 'Rs. ' + parseFloat(v || 0).toLocaleString('en-LK', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-function buildHTML(q) {
-  const b = BRANCHES[q.branch] || BRANCHES.Prime;
-  const items = typeof q.items === 'string' ? JSON.parse(q.items) : q.items;
-  const sub = q.subTotal;
-  const { sscl, vat, total } = calcTax(sub, q.taxMode);
-  const tl = TAX_LABELS[q.taxMode];
-  const isCommon = !q.quotationType || q.quotationType === 'COMMON';
-  const logoB64 = getLogoBase64();
-  const logoTag = logoB64
-    ? `<img src="data:image/png;base64,${logoB64}" alt="iDealz" style="width:155px;height:auto;display:block">`
-    : `<div style="font-size:26px;font-weight:900;color:#000">iDealz</div>`;
-
-  const wa  = (num, disp) => `<a href="https://wa.me/94${num.replace(/^0/,'')}" style="color:#111;text-decoration:none;font-weight:700">${disp}</a>`;
-  const tel = (num, disp) => `<a href="tel:${num}" style="color:#444;text-decoration:none">${disp}</a>`;
-
-  const branchCell = (name, addr, waNum, phNum, maps, isLast) => `
-    <td style="text-align:center;padding:6px 4px;color:#444;vertical-align:top;font-size:9px;${!isLast ? 'border-right:0.5px solid #ddd;' : ''}">
-      <div style="font-weight:700;font-size:10px;margin-bottom:2px">iDealz ${name}</div>
-      <div style="margin-bottom:2px">${addr}</div>
-      <div style="margin-bottom:2px">${wa(waNum,fmtNum(waNum))} | ${tel(phNum,fmtNum(phNum))}</div>
-      <a href="${maps}" style="color:#666;font-size:8px;text-decoration:none">View on Google Maps</a>
-    </td>`;
-
-  const footerBranches = isCommon
-    ? `<table style="width:100%;border-collapse:collapse;margin-bottom:7px"><tr>
-        ${branchCell('Prime','No. 86, Galle Road, Colombo 04','0777243243','0112556565','https://maps.google.com/?q=iDealz+Prime+Galle+Road+Colombo',false)}
-        ${branchCell('Marino Mall','590-9A, Marino Mall, Colombo 03','0777656565','0112585758','https://maps.google.com/?q=Marino+Mall+Colombo',false)}
-        ${branchCell('Liberty Plaza','01-64, Liberty Plaza, Colombo 03','0777655565','0112575357','https://maps.google.com/?q=Liberty+Plaza+Colombo',true)}
-      </tr></table>`
-    : `<table style="width:100%;border-collapse:collapse;margin-bottom:7px"><tr>
-        <td style="text-align:center;padding:6px;color:#444;vertical-align:top;font-size:10px">
-          <div style="font-weight:700;font-size:11px;margin-bottom:3px">iDealz ${q.branch}</div>
-          <div style="margin-bottom:3px">${b.addr}</div>
-          <div style="margin-bottom:3px">${wa(b.wa,fmtNum(b.wa))} | ${tel(b.ph,fmtNum(b.ph))}</div>
-          <a href="${b.maps}" style="color:#666;font-size:9px;text-decoration:none">View on Google Maps</a>
-        </td>
-      </tr></table>`;
-
-  return `<!DOCTYPE html>
-<html><head><meta charset="utf-8">
-<style>
-  *{box-sizing:border-box;margin:0;padding:0}
-  body{font-family:Arial,Helvetica,sans-serif;color:#111;background:#fff;font-size:12px}
-</style>
-</head><body>
-<table style="width:100%;border-collapse:collapse;margin-bottom:14px"><tr>
-  <td style="vertical-align:top;width:260px;padding-right:20px">
-    ${logoTag}
-    <div style="font-size:9px;color:#666;letter-spacing:1px;text-transform:uppercase;margin-top:5px">The future's bright</div>
-  </td>
-  <td style="vertical-align:top;text-align:right">
-    <div style="border:2.5px solid #000;display:inline-block;padding:6px 20px;font-size:20px;font-weight:700;letter-spacing:3px;margin-bottom:8px">QUOTATION</div>
-    <div style="font-size:11px;color:#444;line-height:2.1">
-      <div><b>Quotation #</b> ${q.globalNum}</div>
-      <div><b>Date:</b> ${new Date(q.createdAt).toLocaleDateString('en-GB')}</div>
-      <div><b>Branch:</b> iDealz ${q.branch}</div>
-    </div>
-  </td>
-</tr></table>
-
-<div style="border-top:2.5px solid #000;border-bottom:0.5px solid #ccc;padding:10px 0;margin-bottom:13px">
-  <div style="font-size:9px;color:#888;text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px">Bill to</div>
-  <table style="border-collapse:collapse;width:100%">
-    <tr><td style="font-size:11px;color:#888;padding-right:16px;padding-bottom:4px;white-space:nowrap;width:120px">Company / Name</td><td style="font-size:13px;font-weight:700;color:#111;padding-bottom:4px">${q.clientName}</td></tr>
-    ${q.clientAddr ? `<tr><td style="font-size:11px;color:#888;padding-right:16px;padding-bottom:4px;white-space:nowrap">Address</td><td style="font-size:11px;color:#333;padding-bottom:4px">${q.clientAddr}</td></tr>` : ''}
-    ${q.clientPhone ? `<tr><td style="font-size:11px;color:#888;padding-right:16px;padding-bottom:4px;white-space:nowrap">Phone</td><td style="font-size:11px;color:#333;padding-bottom:4px">${q.clientPhone}</td></tr>` : ''}
-    <tr><td style="font-size:11px;color:#888;padding-right:16px;white-space:nowrap">Email</td><td style="font-size:11px;color:#333">${q.clientEmail}</td></tr>
-  </table>
-</div>
-
-<table style="width:100%;border-collapse:collapse;font-size:11px;margin-bottom:13px">
-<thead><tr>
-  <th style="background:#4a4a4a;color:#fff;padding:7px 8px;text-align:center;width:44px;font-weight:600">QTY</th>
-  <th style="background:#4a4a4a;color:#fff;padding:7px 8px;text-align:left;font-weight:600">DESCRIPTION</th>
-  <th style="background:#4a4a4a;color:#fff;padding:7px 8px;text-align:right;width:115px;font-weight:600">UNIT PRICE</th>
-  <th style="background:#4a4a4a;color:#fff;padding:7px 8px;text-align:right;width:115px;font-weight:600">TOTAL</th>
-</tr></thead>
-<tbody>
-${items.map((it, i) => `
-<tr style="background:${i % 2 ? '#f9f9f9' : '#fff'}">
-  <td style="padding:7px 8px;text-align:center;border-bottom:0.5px solid #ddd">${it.qty}</td>
-  <td style="padding:7px 8px;border-bottom:0.5px solid #ddd">${it.desc}</td>
-  <td style="padding:7px 8px;text-align:right;border-bottom:0.5px solid #ddd">${Number(it.price).toLocaleString('en-LK',{minimumFractionDigits:2,maximumFractionDigits:2})}</td>
-  <td style="padding:7px 8px;text-align:right;border-bottom:0.5px solid #ddd;font-weight:600">${Number(it.total).toLocaleString('en-LK',{minimumFractionDigits:2,maximumFractionDigits:2})}</td>
-</tr>`).join('')}
-</tbody></table>
-
-<table style="width:100%;border-collapse:collapse;margin-bottom:13px"><tr>
-  <td style="vertical-align:top;font-size:10px;color:#444;padding-right:20px">
-    <div style="font-weight:700;margin-bottom:8px;font-size:11px;text-transform:uppercase;letter-spacing:0.5px">Payment Details</div>
-    <table style="border-collapse:collapse">
-      <tr><td style="font-size:10px;color:#888;padding:2px 12px 2px 0;white-space:nowrap">Account Name</td><td style="font-size:10px;color:#333;font-weight:600">IDEALZ LANKA (PVT) LIMITED</td></tr>
-      <tr><td style="font-size:10px;color:#888;padding:2px 12px 2px 0;white-space:nowrap">Account No</td><td style="font-size:10px;color:#333">0010428116001</td></tr>
-      <tr><td style="font-size:10px;color:#888;padding:2px 12px 2px 0;white-space:nowrap">Bank</td><td style="font-size:10px;color:#333">AMANA BANK</td></tr>
-      <tr><td style="font-size:10px;color:#888;padding:2px 12px 2px 0;white-space:nowrap">Branch</td><td style="font-size:10px;color:#333">PETTAH</td></tr>
-      <tr><td style="font-size:10px;color:#888;padding:2px 12px 2px 0;white-space:nowrap">SWIFT Code</td><td style="font-size:10px;color:#333">AMNALKLX</td></tr>
-    </table>
-  </td>
-  <td style="vertical-align:bottom;text-align:right;min-width:210px">
-    <table style="width:100%;font-size:11px;border-collapse:collapse">
-      <tr><td style="padding:4px 8px;color:#555">Sub Total</td><td style="padding:4px 8px;text-align:right">${fmtRs(sub)}</td></tr>
-      ${q.taxMode === 'VAT18_SSCL25' ? `<tr><td style="padding:4px 8px;color:#555">SSCL 2.5%</td><td style="padding:4px 8px;text-align:right">${fmtRs(sscl)}</td></tr>` : ''}
-      ${(q.taxMode === 'VAT18' || q.taxMode === 'VAT18_SSCL25') ? `<tr><td style="padding:4px 8px;color:#555">VAT 18%</td><td style="padding:4px 8px;text-align:right">${fmtRs(vat)}</td></tr>` : ''}
-      ${q.taxMode === 'FLAT205' ? `<tr><td style="padding:4px 8px;color:#555">Tax 20.5%</td><td style="padding:4px 8px;text-align:right">${fmtRs(total - sub)}</td></tr>` : ''}
-      ${q.taxMode === 'VAT_INCLUSIVE' ? `<tr><td style="padding:4px 8px;color:#555">Incl. VAT</td><td style="padding:4px 8px;text-align:right">${fmtRs(vat)}</td></tr>` : ''}
-      <tr><td colspan="2" style="padding:2px 0"></td></tr>
-      <tr><td colspan="2" style="padding:0">
-        <table style="width:100%;background:#4a4a4a;color:#fff;border-collapse:collapse">
-          <tr><td style="padding:8px;font-weight:700;font-size:14px">TOTAL</td><td style="padding:8px;text-align:right;font-weight:700;font-size:14px">${fmtRs(total)}</td></tr>
-        </table>
-      </td></tr>
-    </table>
-  </td>
-</tr></table>
-
-${q.notes ? `<div style="border:0.5px solid #ccc;padding:9px 11px;font-size:10px;color:#555;margin-bottom:12px;border-radius:3px"><b>Notes:</b> ${q.notes}</div>` : ''}
-
-<div style="border:0.5px solid #ccc;padding:10px 12px;font-size:10px;color:#555;margin-bottom:13px;border-radius:3px">
-  <div style="font-weight:700;margin-bottom:8px;font-size:11px;text-transform:uppercase;letter-spacing:0.5px">Terms &amp; Conditions</div>
-  <table style="border-collapse:collapse;width:100%">
-    <tr><td style="vertical-align:top;padding-right:8px;padding-bottom:5px;font-weight:700;font-size:13px">•</td><td style="padding-bottom:5px;line-height:1.6">This quotation is valid only on the date of issue and subjected to availability of stock.</td></tr>
-    <tr><td style="vertical-align:top;padding-right:8px;padding-bottom:5px;font-weight:700;font-size:13px">•</td><td style="padding-bottom:5px;line-height:1.6">Please write the cheques in favour of <b>"iDealz Lanka (Pvt) Limited"</b>.</td></tr>
-    <tr><td style="vertical-align:top;padding-right:8px;font-weight:700;font-size:13px">•</td><td style="line-height:1.6">Please note that the Goods will be dispatched after the cheque realization only.</td></tr>
-  </table>
-</div>
-
-<div style="border-top:0.5px solid #ccc;padding-top:9px">
-  ${footerBranches}
-  <div style="text-align:center;font-size:10px;color:#555;margin-bottom:3px">
-    <a href="https://www.instagram.com/idealzlanka" style="color:#111;text-decoration:none;margin:0 6px">Instagram</a>
-    <a href="https://www.facebook.com/iDealz9191" style="color:#111;text-decoration:none;margin:0 6px">Facebook</a>
-    <a href="https://www.tiktok.com/@idealzlanka" style="color:#111;text-decoration:none;margin:0 6px">TikTok</a>
-    &nbsp;|&nbsp; <a href="mailto:info@idealz.lk" style="color:#111;text-decoration:none">info@idealz.lk</a>
-    &nbsp;|&nbsp; <a href="https://www.idealz.lk" style="color:#111;text-decoration:none">www.idealz.lk</a>
-  </div>
-  <div style="text-align:center;font-size:9px;color:#aaa">
-    ** System Generated Quotation &nbsp;|&nbsp; Best Prices Today Only &nbsp;|&nbsp; Stock Subject to Availability
-  </div>
-</div>
-</body></html>`;
-}
+function buildHTML(q) { return ''; } // unused but exported for compatibility
 
 async function generatePDF(q) {
-  // Use html-pdf-node (faster than Puppeteer, no timeout issues)
-  const htmlPdf = require('html-pdf-node');
-  const html = buildHTML(q);
-  const file = { content: html };
-  const options = {
-    format: 'A4',
-    margin: { top: '8mm', bottom: '8mm', left: '10mm', right: '10mm' },
-    printBackground: true,
-    args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage', '--disable-gpu', '--single-process'],
-  };
-  const pdfBuffer = await htmlPdf.generatePdf(file, options);
-  return pdfBuffer;
+  return new Promise((resolve, reject) => {
+    try {
+      const b = BRANCHES[q.branch] || BRANCHES.Prime;
+      const items = typeof q.items === 'string' ? JSON.parse(q.items) : q.items;
+      const sub = q.subTotal;
+      const { sscl, vat, total } = calcTax(sub, q.taxMode);
+      const isCommon = !q.quotationType || q.quotationType === 'COMMON';
+
+      const doc = new PDFDocument({ size: 'A4', margin: 40 });
+      const buffers = [];
+      doc.on('data', d => buffers.push(d));
+      doc.on('end', () => resolve(Buffer.concat(buffers)));
+      doc.on('error', reject);
+
+      const W = 515;
+      const ML = 40;
+
+      // Find logo
+      const logoPath = [
+        path.join(__dirname, '../../client/public/logo.png'),
+        path.join(__dirname, '../../client/dist/logo.png'),
+      ].find(p => { try { return fs.existsSync(p); } catch { return false; } });
+
+      // HEADER
+      if (logoPath) {
+        doc.image(logoPath, ML, 40, { width: 130 });
+      } else {
+        doc.fontSize(22).font('Helvetica-Bold').fillColor('#111').text('iDealz', ML, 40);
+      }
+      doc.fontSize(7).font('Helvetica').fillColor('#888').text("THE FUTURE'S BRIGHT", ML, 78);
+      doc.fontSize(8.5).font('Helvetica-Bold').fillColor('#333').text(b.addr, ML, 92);
+      doc.fontSize(8).font('Helvetica').fillColor('#666')
+        .text(b.waD + '  |  ' + b.phD, ML, 104)
+        .text('info@idealz.lk  |  www.idealz.lk', ML, 115);
+
+      // QUOTATION box top right
+      doc.rect(370, 38, 185, 32).stroke('#000');
+      doc.fontSize(16).font('Helvetica-Bold').fillColor('#000').text('QUOTATION', 373, 46, { width: 179, align: 'center' });
+      doc.fontSize(9).font('Helvetica').fillColor('#444')
+        .text('Quotation #  ' + q.globalNum, 370, 78, { width: 185, align: 'right' })
+        .text('Date:  ' + new Date(q.createdAt).toLocaleDateString('en-GB'), 370, 91, { width: 185, align: 'right' })
+        .text('Branch:  iDealz ' + q.branch, 370, 104, { width: 185, align: 'right' });
+
+      let y = 135;
+
+      // BILL TO
+      doc.moveTo(ML, y).lineTo(555, y).lineWidth(2).stroke('#000');
+      y += 8;
+      doc.fontSize(7.5).font('Helvetica').fillColor('#888').text('BILL TO', ML, y);
+      y += 12;
+
+      const billFields = [
+        ['Company / Name', q.clientName],
+        q.clientAddr ? ['Address', q.clientAddr] : null,
+        q.clientPhone ? ['Phone', q.clientPhone] : null,
+        ['Email', q.clientEmail],
+      ].filter(Boolean);
+
+      billFields.forEach(([label, val]) => {
+        doc.fontSize(9).font('Helvetica').fillColor('#888').text(label, ML, y, { width: 100 });
+        doc.fontSize(9).font(label === 'Company / Name' ? 'Helvetica-Bold' : 'Helvetica').fillColor('#111').text(String(val || ''), ML + 105, y, { width: 410 });
+        y += 14;
+      });
+
+      y += 4;
+      doc.moveTo(ML, y).lineTo(555, y).lineWidth(0.5).stroke('#ccc');
+      y += 10;
+
+      // ITEMS TABLE
+      const colX = [ML, ML + 50, ML + 350, ML + 430];
+      const colW = [45, 300, 80, 80];
+
+      doc.rect(ML, y, W, 22).fill('#4a4a4a');
+      doc.fontSize(8.5).font('Helvetica-Bold').fillColor('#fff')
+        .text('QTY',         colX[0], y + 7, { width: colW[0], align: 'center' })
+        .text('DESCRIPTION', colX[1], y + 7, { width: colW[1] })
+        .text('UNIT PRICE',  colX[2], y + 7, { width: colW[2], align: 'right' })
+        .text('TOTAL',       colX[3], y + 7, { width: colW[3], align: 'right' });
+      y += 22;
+
+      items.forEach((it, i) => {
+        const rowH = 20;
+        if (i % 2 === 1) doc.rect(ML, y, W, rowH).fill('#f9f9f9');
+        doc.fontSize(8.5).font('Helvetica').fillColor('#111')
+          .text(String(it.qty),  colX[0], y + 6, { width: colW[0], align: 'center' })
+          .text(String(it.desc), colX[1], y + 6, { width: colW[1] })
+          .text(Number(it.price).toLocaleString('en-LK', { minimumFractionDigits: 2 }), colX[2], y + 6, { width: colW[2], align: 'right' })
+          .text(Number(it.total).toLocaleString('en-LK', { minimumFractionDigits: 2 }), colX[3], y + 6, { width: colW[3], align: 'right' });
+        doc.moveTo(ML, y + rowH).lineTo(555, y + rowH).lineWidth(0.3).stroke('#ddd');
+        y += rowH;
+      });
+
+      y += 14;
+      const payY = y;
+
+      // PAYMENT DETAILS
+      doc.fontSize(8.5).font('Helvetica-Bold').fillColor('#333').text('PAYMENT DETAILS', ML, y);
+      y += 13;
+      [
+        ['Account Name', 'IDEALZ LANKA (PVT) LIMITED'],
+        ['Account No',   '0010428116001'],
+        ['Bank',         'AMANA BANK'],
+        ['Branch',       'PETTAH'],
+        ['SWIFT Code',   'AMNALKLX'],
+      ].forEach(([label, val]) => {
+        doc.fontSize(8).font('Helvetica').fillColor('#888').text(label, ML, y, { width: 80 });
+        doc.fontSize(8).font(label === 'Account Name' ? 'Helvetica-Bold' : 'Helvetica').fillColor('#333').text(val, ML + 85, y);
+        y += 12;
+      });
+
+      // TOTALS right side
+      let ty = payY;
+      const totLines = [
+        ['Sub Total', fmtRs(sub)],
+        q.taxMode === 'VAT18_SSCL25' ? ['SSCL 2.5%', fmtRs(sscl)] : null,
+        (q.taxMode === 'VAT18' || q.taxMode === 'VAT18_SSCL25') ? ['VAT 18%', fmtRs(vat)] : null,
+        q.taxMode === 'FLAT205' ? ['Tax 20.5%', fmtRs(total - sub)] : null,
+        q.taxMode === 'VAT_INCLUSIVE' ? ['Incl. VAT', fmtRs(vat)] : null,
+      ].filter(Boolean);
+
+      totLines.forEach(([label, val]) => {
+        doc.fontSize(8.5).font('Helvetica').fillColor('#555').text(label, 350, ty, { width: 100 });
+        doc.fillColor('#111').text(val, 350, ty, { width: 205, align: 'right' });
+        ty += 13;
+      });
+
+      ty += 4;
+      doc.rect(350, ty, 205, 24).fill('#4a4a4a');
+      doc.fontSize(11).font('Helvetica-Bold').fillColor('#fff')
+        .text('TOTAL', 355, ty + 7)
+        .text(fmtRs(total), 355, ty + 7, { width: 195, align: 'right' });
+      ty += 30;
+
+      y = Math.max(y, ty) + 12;
+
+      // NOTES
+      if (q.notes) {
+        doc.rect(ML, y, W, 18).fill('#f9f9f9').stroke('#ccc');
+        y += 5;
+        doc.fontSize(8.5).font('Helvetica-Bold').fillColor('#333').text('Notes: ', ML + 4, y, { continued: true })
+          .font('Helvetica').text(q.notes);
+        y += 22;
+      }
+
+      // TERMS
+      const termsLines = [
+        'This quotation is valid only on the date of issue and subjected to availability of stock.',
+        'Please write the cheques in favour of "iDealz Lanka (Pvt) Limited".',
+        'Please note that the Goods will be dispatched after the cheque realization only.',
+      ];
+      const termsHeight = 16 + termsLines.length * 14;
+      doc.rect(ML, y, W, termsHeight).stroke('#ccc');
+      y += 7;
+      doc.fontSize(8.5).font('Helvetica-Bold').fillColor('#333').text('TERMS & CONDITIONS', ML + 4, y);
+      y += 12;
+      termsLines.forEach(t => {
+        doc.fontSize(8).font('Helvetica').fillColor('#555').text('•  ' + t, ML + 4, y, { width: W - 8 });
+        y += 13;
+      });
+      y += 10;
+
+      // FOOTER
+      doc.moveTo(ML, y).lineTo(555, y).lineWidth(0.5).stroke('#ccc');
+      y += 8;
+
+      if (isCommon) {
+        const brs = [
+          { name: 'iDealz Prime',        addr: 'No. 86, Galle Road, Colombo 04',   wa: '0777 243 243', ph: '0112 556 565' },
+          { name: 'iDealz Marino Mall',   addr: '590-9A, Marino Mall, Colombo 03',  wa: '0777 656 565', ph: '0112 585 758' },
+          { name: 'iDealz Liberty Plaza', addr: '01-64, Liberty Plaza, Colombo 03', wa: '0777 655 565', ph: '0112 575 357' },
+        ];
+        const bw = W / 3;
+        brs.forEach((br, i) => {
+          const bx = ML + i * bw;
+          doc.fontSize(8.5).font('Helvetica-Bold').fillColor('#111').text(br.name, bx, y, { width: bw - 4, align: 'center' });
+          doc.fontSize(7.5).font('Helvetica').fillColor('#555')
+            .text(br.addr, bx, y + 11, { width: bw - 4, align: 'center' })
+            .text(br.wa + '  |  ' + br.ph, bx, y + 21, { width: bw - 4, align: 'center' });
+        });
+      } else {
+        doc.fontSize(8.5).font('Helvetica-Bold').fillColor('#111').text('iDealz ' + q.branch, ML, y, { width: W, align: 'center' });
+        doc.fontSize(7.5).font('Helvetica').fillColor('#555')
+          .text(b.addr, ML, y + 11, { width: W, align: 'center' })
+          .text(b.waD + '  |  ' + b.phD, ML, y + 21, { width: W, align: 'center' });
+      }
+
+      y += 36;
+      doc.moveTo(ML, y).lineTo(555, y).lineWidth(0.3).stroke('#eee');
+      y += 6;
+      doc.fontSize(7.5).font('Helvetica').fillColor('#888')
+        .text('Instagram  |  Facebook  |  TikTok  |  info@idealz.lk  |  www.idealz.lk', ML, y, { width: W, align: 'center' });
+      y += 11;
+      doc.fontSize(7).fillColor('#aaa')
+        .text('** System Generated Quotation  |  Best Prices Today Only  |  Stock Subject to Availability', ML, y, { width: W, align: 'center' });
+
+      doc.end();
+    } catch (e) {
+      reject(e);
+    }
+  });
 }
 
 module.exports = { generatePDF, buildHTML };
