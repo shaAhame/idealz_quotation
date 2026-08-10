@@ -42,15 +42,15 @@ async function generatePDF(q) {
 
       // HEADER
       if (logoPath) {
-        doc.image(logoPath, ML, 40, { width: 130 });
+        doc.image(logoPath, ML, 40, { width: 100, height: 40, fit: [100, 40] });
       } else {
         doc.fontSize(22).font('Helvetica-Bold').fillColor('#111').text('iDealz', ML, 40);
       }
-      doc.fontSize(7).font('Helvetica').fillColor('#888').text("THE FUTURE'S BRIGHT", ML, 78);
-      doc.fontSize(8.5).font('Helvetica-Bold').fillColor('#333').text(b.addr, ML, 92);
+      doc.fontSize(7).font('Helvetica').fillColor('#888').text("THE FUTURE'S BRIGHT", ML, 86);
+      doc.fontSize(8.5).font('Helvetica-Bold').fillColor('#333').text(b.addr, ML, 97);
       doc.fontSize(8).font('Helvetica').fillColor('#666')
-        .text(b.waD + '  |  ' + b.phD, ML, 104)
-        .text('info@idealz.lk  |  www.idealz.lk', ML, 115);
+        .text(b.waD + '  |  ' + b.phD, ML, 108)
+        .text('info@idealz.lk  |  www.idealz.lk', ML, 118);
 
       // QUOTATION box top right
       doc.rect(370, 38, 185, 32).stroke('#000');
