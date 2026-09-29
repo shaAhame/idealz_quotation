@@ -21,7 +21,8 @@ async function main() {
   const managers = [
     { name: 'Prime Manager', email: 'prime@idealz.lk', branch: 'Prime' },
     { name: 'Marino Manager', email: 'marino@idealz.lk', branch: 'Marino' },
-    { name: 'Liberty Manager', email: 'liberty@idealz.lk', branch: 'Liberty' }
+    { name: 'Liberty Manager', email: 'liberty@idealz.lk', branch: 'Liberty' },
+    { name: 'iSeven Manager', email: 'iseven@idealz.lk', branch: 'ISeven' }
   ];
   for (const m of managers) {
     const pw = await bcrypt.hash('Manager@2024', 10);
@@ -41,6 +42,7 @@ async function main() {
   console.log('Prime:   prime@idealz.lk / Manager@2024');
   console.log('Marino:  marino@idealz.lk / Manager@2024');
   console.log('Liberty: liberty@idealz.lk / Manager@2024');
+  console.log('iSeven:  iseven@idealz.lk / Manager@2024');
 }
 
 main().catch(console.error).finally(() => prisma.$disconnect());

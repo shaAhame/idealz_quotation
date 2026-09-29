@@ -3,8 +3,7 @@ import { useEffect, useState } from 'react';
 import api from '../utils/api';
 import { useToast } from '../hooks/useToast';
 import { Icons } from '../components/Icons';
-
-const BRANCHES = ['Prime', 'Marino', 'Liberty'];
+import { BRANCHES, branchLabel } from '../utils/branches';
 
 export function UsersPage() {
   const toast = useToast();
@@ -74,7 +73,7 @@ export function UsersPage() {
               <tr key={u.id}>
                 <td style={{ fontWeight:500 }}>{u.name}</td>
                 <td style={{ color:'var(--text2)' }}>{u.email}</td>
-                <td>{u.branch}</td>
+                <td>{branchLabel(u.branch)}</td>
                 <td><span className="badge">{u.role}</span></td>
                 <td style={{ color:'var(--text3)', fontSize:12 }}>{new Date(u.createdAt).toLocaleDateString('en-GB')}</td>
                 <td>
@@ -117,7 +116,7 @@ export function UsersPage() {
                   <div>
                     <label className="form-label">Branch</label>
                     <select className="form-input" value={form.branch} onChange={e => setF('branch', e.target.value)}>
-                      {BRANCHES.map(b => <option key={b} value={b}>{b}</option>)}
+                      {BRANCHES.map(b => <option key={b} value={b}>{branchLabel(b)}</option>)}
                     </select>
                   </div>
                   <div className="full">

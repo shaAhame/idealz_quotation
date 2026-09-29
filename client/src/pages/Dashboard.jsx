@@ -4,8 +4,8 @@ import { useNavigate } from 'react-router-dom';
 import api from '../utils/api';
 import { fmtRs, fmtDate, TAX_LABELS } from '../utils/tax';
 import { Icons } from '../components/Icons';
+import { BRANCHES, BRANCH_INFO, branchShort, branchBadge } from '../utils/branches';
 
-const BRANCH_CLS = { Prime: 'badge-prime', Marino: 'badge-marino', Liberty: 'badge-liberty' };
 const STATUS_CLS  = { DRAFT: 'badge-draft', SENT: 'badge-sent', VIEWED: 'badge-viewed' };
 
 export default function Dashboard() {
@@ -41,9 +41,9 @@ export default function Dashboard() {
           <div className="stat-value">{loading ? '—' : (stats?.total ?? 0)}</div>
           <div className="stat-sub">All branches</div>
         </div>
-        {[['Prime','#7c3aed'],['Marino','#15803d'],['Liberty','#1d4ed8']].map(([b,c]) => (
+        {BRANCHES.map(b => [b, BRANCH_INFO[b].color]).map(([b,c]) => (
           <div className="stat-card" key={b}>
-            <div className="stat-label" style={{color:c}}>{b}</div>
+            <div className="stat-label" style={{color:c}}>{branchShort(b)}</div>
             <div className="stat-value">{loading ? '—' : branchCount(b)}</div>
             <div className="stat-sub">{loading ? '' : fmtRs(branchTotal(b))}</div>
           </div>
@@ -66,7 +66,7 @@ export default function Dashboard() {
                 <tr key={q.id} style={{cursor:'pointer'}} onClick={() => nav(`/quotations/${q.id}`)}>
                   <td style={{fontWeight:600}}>#{q.globalNum}</td>
                   <td style={{maxWidth:160,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{q.clientName}</td>
-                  <td><span className={`badge ${BRANCH_CLS[q.branch]}`}>{q.branch}</span></td>
+                  <td><span className={`badge ${branchBadge(q.branch)}`}>{branchShort(q.branch)}</span></td>
                   <td style={{color:'var(--text2)'}}>{q.manager?.name}</td>
                   <td style={{color:'var(--text2)',fontSize:12}}>{TAX_LABELS[q.taxMode]}</td>
                   <td style={{fontWeight:600}}>{fmtRs(q.total)}</td>

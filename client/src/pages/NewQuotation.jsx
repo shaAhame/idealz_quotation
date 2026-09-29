@@ -6,6 +6,7 @@ import { TAX_MODES, calcTax, fmtRs } from '../utils/tax';
 import { useToast } from '../hooks/useToast';
 import { useAuth } from '../hooks/useAuth';
 import { Icons } from '../components/Icons';
+import { BRANCHES, BRANCH_INFO, pdfPrefix } from '../utils/branches';
 
 export default function NewQuotation() {
   const nav = useNavigate();
@@ -105,7 +106,7 @@ export default function NewQuotation() {
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `iDealz-Quotation-${id}.pdf`;
+      a.download = `${pdfPrefix(form.branch)}-Quotation-${id}.pdf`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -157,15 +158,15 @@ export default function NewQuotation() {
             Send as Branch
             <span style={{ fontSize:11, color:'var(--text3)', fontWeight:400, marginLeft:8 }}>Admin only</span>
           </div>
-          <div style={{ display:'grid', gridTemplateColumns:'repeat(3,1fr)', gap:10 }}>
-            {['Prime','Marino','Liberty'].map(b => (
+          <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(150px,1fr))', gap:10 }}>
+            {BRANCHES.map(b => (
               <div key={b}
                 className={`tax-opt${form.branch === b ? ' selected' : ''}`}
                 onClick={() => setF('branch', b)}
                 style={{ padding:'12px 16px', textAlign:'center', cursor:'pointer' }}>
-                <div className="t-name" style={{ fontSize:13 }}>iDealz {b}</div>
+                <div className="t-name" style={{ fontSize:13 }}>{BRANCH_INFO[b].label}</div>
                 <div className="t-pct" style={{ marginTop:4 }}>
-                  {{ Prime:'Galle Road, Colombo 04', Marino:'Marino Mall, Colombo 03', Liberty:'Liberty Plaza, Colombo 03' }[b]}
+                  {BRANCH_INFO[b].area}
                 </div>
               </div>
             ))}
@@ -224,7 +225,8 @@ export default function NewQuotation() {
         </div>
       </div>
 
-      {/* Quotation Type */}
+      {/* Quotation Type — iSeven has a single shop, so only iDealz needs this */}
+      {BRANCH_INFO[form.branch]?.brand !== 'iseven' && (
       <div className="card" style={{ marginBottom:16 }}>
         <div style={{ fontWeight:600, fontSize:13, marginBottom:12 }}>Quotation Type</div>
         <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:10 }}>
@@ -242,6 +244,7 @@ export default function NewQuotation() {
           </div>
         </div>
       </div>
+      )}
 
       {/* Items */}
       <div className="card" style={{ marginBottom:16 }}>

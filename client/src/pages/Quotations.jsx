@@ -5,8 +5,8 @@ import api from '../utils/api';
 import { fmtRs, fmtDate, TAX_LABELS, calcTax } from '../utils/tax';
 import { useToast } from '../hooks/useToast';
 import { Icons } from '../components/Icons';
+import { branchLabel, branchShort, branchBadge, pdfPrefix } from '../utils/branches';
 
-const BRANCH_CLS = { Prime:'badge-prime', Marino:'badge-marino', Liberty:'badge-liberty' };
 const STATUS_CLS  = { DRAFT:'badge-draft', SENT:'badge-sent', VIEWED:'badge-viewed' };
 
 export function QuotationsList({ branchFilter }) {
@@ -47,7 +47,7 @@ export function QuotationsList({ branchFilter }) {
                 <tr key={q.id} style={{ cursor:'pointer' }} onClick={() => nav(`/quotations/${q.id}`)}>
                   <td style={{ fontWeight:600 }}>#{q.globalNum}</td>
                   <td style={{ maxWidth:160, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{q.clientName}</td>
-                  <td><span className={`badge ${BRANCH_CLS[q.branch]}`}>{q.branch}</span></td>
+                  <td><span className={`badge ${branchBadge(q.branch)}`}>{branchShort(q.branch)}</span></td>
                   <td style={{ color:'var(--text2)', fontSize:12 }}>{TAX_LABELS[q.taxMode]}</td>
                   <td style={{ fontWeight:600 }}>{fmtRs(q.total)}</td>
                   <td><span className={`badge ${STATUS_CLS[q.status]}`}>{q.status.toLowerCase()}</span></td>
@@ -124,7 +124,7 @@ export function QuotationDetail() {
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `iDealz-Quotation-${q?.globalNum}.pdf`;
+      a.download = `${pdfPrefix(q?.branch)}-Quotation-${q?.globalNum}.pdf`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -158,7 +158,7 @@ export function QuotationDetail() {
           <button className="btn btn-sm" style={{ marginBottom:10 }} onClick={() => nav('/quotations')}>← Back</button>
           <div className="page-title">Quotation #{q.globalNum}</div>
           <div style={{ display:'flex', gap:8, marginTop:6 }}>
-            <span className={`badge ${BRANCH_CLS[q.branch]}`}>{q.branch}</span>
+            <span className={`badge ${branchBadge(q.branch)}`}>{branchShort(q.branch)}</span>
             <span className={`badge ${STATUS_CLS[q.status]}`}>{q.status.toLowerCase()}</span>
             <span style={{ fontSize:12, color:'var(--text3)' }}>{TAX_LABELS[q.taxMode]}</span>
           </div>
@@ -203,7 +203,7 @@ export function QuotationDetail() {
               {[
                 ['Quotation #', `#${q.globalNum}`],
                 ['Date', fmtDate(q.createdAt)],
-                ['Branch', `iDealz ${q.branch}`],
+                ['Branch', branchLabel(q.branch)],
                 ['Manager', q.manager?.name],
                 ['Tax type', TAX_LABELS[q.taxMode]],
                 q.emailSentAt ? ['Email sent', fmtDate(q.emailSentAt)] : null

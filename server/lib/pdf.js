@@ -1,14 +1,7 @@
 // server/lib/pdf.js - PDFKit (no browser needed)
 const PDFDocument = require('pdfkit');
 const { calcTax, TAX_LABELS } = require('./tax');
-const fs = require('fs');
-const path = require('path');
-
-const BRANCHES = {
-  Prime:   { addr: 'No. 86, Galle Road, Colombo 04',   waD: '0777 243 243', phD: '0112 556 565' },
-  Marino:  { addr: '590-9A, Marino Mall, Colombo 03',   waD: '0777 656 565', phD: '0112 585 758' },
-  Liberty: { addr: '01-64, Liberty Plaza, Colombo 03',  waD: '0777 655 565', phD: '0112 575 357' },
-};
+const { getBranch, shortLabel, phoneLine, termsFor, bankRows, logoPath: findLogo } = require('./branches');
 
 function fmtRs(v) {
   return 'Rs. ' + parseFloat(v || 0).toLocaleString('en-LK', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -19,7 +12,8 @@ function buildHTML(q) { return ''; } // unused but exported for compatibility
 async function generatePDF(q) {
   return new Promise((resolve, reject) => {
     try {
-      const b = BRANCHES[q.branch] || BRANCHES.Prime;
+      const b = getBranch(q.branch);
+      const brand = b.brandInfo;
       const items = typeof q.items === 'string' ? JSON.parse(q.items) : q.items;
       const sub = q.subTotal;
       const { sscl, vat, total } = calcTax(sub, q.taxMode);
@@ -34,23 +28,21 @@ async function generatePDF(q) {
       const W = 515;
       const ML = 40;
 
-      // Find logo
-      const logoPath = [
-        path.join(__dirname, '../../client/public/logo.png'),
-        path.join(__dirname, '../../client/dist/logo.png'),
-      ].find(p => { try { return fs.existsSync(p); } catch { return false; } });
+      const logoPath = findLogo(brand.logoFile);
+      const contactLine = [brand.email, brand.web].filter(Boolean).join('  |  ');
 
       // HEADER
       if (logoPath) {
-        doc.image(logoPath, ML, 40, { width: 100, height: 40, fit: [100, 40] });
+        const fit = b.brand === 'iseven' ? [125, 44] : [100, 40];
+        doc.image(logoPath, ML, 40, { fit });
       } else {
-        doc.fontSize(22).font('Helvetica-Bold').fillColor('#111').text('iDealz', ML, 40);
+        doc.fontSize(22).font('Helvetica-Bold').fillColor('#111').text(brand.name, ML, 40);
       }
-      doc.fontSize(7).font('Helvetica').fillColor('#888').text("THE FUTURE'S BRIGHT", ML, 86);
+      if (brand.tagline) doc.fontSize(7).font('Helvetica').fillColor('#888').text(brand.tagline, ML, 86);
       doc.fontSize(8.5).font('Helvetica-Bold').fillColor('#333').text(b.addr, ML, 97);
       doc.fontSize(8).font('Helvetica').fillColor('#666')
-        .text(b.waD + '  |  ' + b.phD, ML, 108)
-        .text('info@idealz.lk  |  www.idealz.lk', ML, 118);
+        .text(phoneLine(b), ML, 108)
+        .text(contactLine, ML, 118);
 
       // QUOTATION box top right
       doc.rect(370, 38, 185, 32).stroke('#000');
@@ -58,7 +50,7 @@ async function generatePDF(q) {
       doc.fontSize(9).font('Helvetica').fillColor('#444')
         .text('Quotation #  ' + q.globalNum, 370, 78, { width: 185, align: 'right' })
         .text('Date:  ' + new Date(q.createdAt).toLocaleDateString('en-GB'), 370, 91, { width: 185, align: 'right' })
-        .text('Branch:  iDealz ' + q.branch, 370, 104, { width: 185, align: 'right' });
+        .text('Branch:  ' + shortLabel(q.branch), 370, 104, { width: 185, align: 'right' });
 
       let y = 135;
 
@@ -115,17 +107,20 @@ async function generatePDF(q) {
       // PAYMENT DETAILS
       doc.fontSize(8.5).font('Helvetica-Bold').fillColor('#333').text('PAYMENT DETAILS', ML, y);
       y += 13;
-      [
-        ['Account Name', 'IDEALZ LANKA (PVT) LIMITED'],
-        ['Account No',   '0010428116001'],
-        ['Bank',         'AMANA BANK'],
-        ['Branch',       'PETTAH'],
-        ['SWIFT Code',   'AMNALKLX'],
-      ].forEach(([label, val]) => {
-        doc.fontSize(8).font('Helvetica').fillColor('#888').text(label, ML, y, { width: 80 });
-        doc.fontSize(8).font(label === 'Account Name' ? 'Helvetica-Bold' : 'Helvetica').fillColor('#333').text(val, ML + 85, y);
+      const rows = bankRows(brand);
+      if (rows) {
+        rows.forEach(([label, val]) => {
+          doc.fontSize(8).font('Helvetica').fillColor('#888').text(label, ML, y, { width: 80 });
+          doc.fontSize(8).font(label === 'Account Name' ? 'Helvetica-Bold' : 'Helvetica').fillColor('#333').text(val, ML + 85, y);
+          y += 12;
+        });
+      } else {
+        doc.fontSize(8).font('Helvetica').fillColor('#555')
+          .text('Please contact us for payment details:', ML, y, { width: 290 });
         y += 12;
-      });
+        doc.text([brand.email, b.waD].filter(Boolean).join('  |  '), ML, y, { width: 290 });
+        y += 12;
+      }
 
       // TOTALS right side
       let ty = payY;
@@ -168,11 +163,7 @@ async function generatePDF(q) {
       }
 
       // TERMS & CONDITIONS (fixed bullet points)
-      const termsLines = [
-        'This quotation is valid only on the date of issue and subjected to availability of stock.',
-        'Please write the cheques in favour of "iDealz Lanka (Pvt) Limited".',
-        'Please note that the Goods will be dispatched after the cheque realization only.',
-      ];
+      const termsLines = termsFor(brand);
       const termsHeight = 20 + termsLines.length * 14;
       doc.rect(ML, y, W, termsHeight).stroke('#ccc');
       y += 7;
@@ -188,32 +179,21 @@ async function generatePDF(q) {
       doc.moveTo(ML, y).lineTo(555, y).lineWidth(0.5).stroke('#ccc');
       y += 8;
 
-      if (isCommon) {
-        const brs = [
-          { name: 'iDealz Prime',        addr: 'No. 86, Galle Road, Colombo 04',   wa: '0777 243 243', ph: '0112 556 565' },
-          { name: 'iDealz Marino Mall',   addr: '590-9A, Marino Mall, Colombo 03',  wa: '0777 656 565', ph: '0112 585 758' },
-          { name: 'iDealz Liberty Plaza', addr: '01-64, Liberty Plaza, Colombo 03', wa: '0777 655 565', ph: '0112 575 357' },
-        ];
-        const bw = W / 3;
-        brs.forEach((br, i) => {
-          const bx = ML + i * bw;
-          doc.fontSize(8.5).font('Helvetica-Bold').fillColor('#111').text(br.name, bx, y, { width: bw - 4, align: 'center' });
-          doc.fontSize(7.5).font('Helvetica').fillColor('#555')
-            .text(br.addr, bx, y + 11, { width: bw - 4, align: 'center' })
-            .text(br.wa + '  |  ' + br.ph, bx, y + 21, { width: bw - 4, align: 'center' });
-        });
-      } else {
-        doc.fontSize(8.5).font('Helvetica-Bold').fillColor('#111').text('iDealz ' + q.branch, ML, y, { width: W, align: 'center' });
+      const footerKeys = (isCommon ? brand.commonBranches : [b.key]).map(getBranch);
+      const bw = W / footerKeys.length;
+      footerKeys.forEach((br, i) => {
+        const bx = ML + i * bw;
+        doc.fontSize(8.5).font('Helvetica-Bold').fillColor('#111').text(br.label, bx, y, { width: bw - 4, align: 'center' });
         doc.fontSize(7.5).font('Helvetica').fillColor('#555')
-          .text(b.addr, ML, y + 11, { width: W, align: 'center' })
-          .text(b.waD + '  |  ' + b.phD, ML, y + 21, { width: W, align: 'center' });
-      }
+          .text(br.addr, bx, y + 11, { width: bw - 4, align: 'center' })
+          .text(phoneLine(br), bx, y + 21, { width: bw - 4, align: 'center' });
+      });
 
       y += 36;
       doc.moveTo(ML, y).lineTo(555, y).lineWidth(0.3).stroke('#eee');
       y += 6;
       doc.fontSize(7.5).font('Helvetica').fillColor('#888')
-        .text('Instagram  |  Facebook  |  TikTok  |  info@idealz.lk  |  www.idealz.lk', ML, y, { width: W, align: 'center' });
+        .text([...brand.socials.map(s => s[0]), brand.email, brand.web].filter(Boolean).join('  |  '), ML, y, { width: W, align: 'center' });
       y += 11;
       doc.fontSize(7).fillColor('#aaa')
         .text('** System Generated Quotation  |  Best Prices Today Only  |  Stock Subject to Availability', ML, y, { width: W, align: 'center' });

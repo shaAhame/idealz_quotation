@@ -2,8 +2,7 @@
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { Icons } from './Icons';
-
-const BRANCH_COLORS = { Prime: '#7c3aed', Marino: '#15803d', Liberty: '#1d4ed8' };
+import { BRANCHES, BRANCH_INFO, branchShort } from '../utils/branches';
 
 export default function Sidebar() {
   const { user, logout } = useAuth();
@@ -43,13 +42,13 @@ export default function Sidebar() {
         {user?.role === 'ADMIN' && (
           <>
             <div className="nav-section-label" style={{ marginTop: 8 }}>Branches</div>
-            {['Prime', 'Marino', 'Liberty'].map(b => (
+            {BRANCHES.map(b => (
               <div
                 key={b}
                 className={`nav-item ${at(`/branch/${b}`) ? 'active' : ''}`}
                 onClick={() => nav(`/branch/${b}`)}>
-                <span className="branch-dot" style={{ background: BRANCH_COLORS[b] }} />
-                {b}
+                <span className="branch-dot" style={{ background: BRANCH_INFO[b].color }} />
+                {branchShort(b)}
               </div>
             ))}
             <div className="nav-section-label" style={{ marginTop: 8 }}>Admin</div>

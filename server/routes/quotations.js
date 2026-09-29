@@ -99,7 +99,7 @@ router.get('/:id/pdf', auth, async (req, res) => {
     if (!q) return res.status(404).json({ error: 'Not found' });
     if (req.user.role !== 'ADMIN' && q.branch !== req.user.branch) return res.status(403).json({ error: 'Forbidden' });
     const pdf = await generatePDF(q);
-    res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': `attachment; filename="iDealz-Quotation-${q.globalNum}.pdf"`, 'Content-Length': pdf.length });
+    res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': `attachment; filename="${q.branch === 'ISeven' ? 'iSeven-Mobiles' : 'iDealz'}-Quotation-${q.globalNum}.pdf"`, 'Content-Length': pdf.length });
     res.send(pdf);
   } catch (e) { console.error('PDF error:', e); res.status(500).json({ error: 'PDF generation failed: ' + e.message }); }
 });

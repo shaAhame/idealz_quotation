@@ -57,6 +57,7 @@ enum Branch {
   Prime
   Marino
   Liberty
+  ISeven
 }
 
 enum Role {

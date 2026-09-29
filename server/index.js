@@ -18,7 +18,8 @@ const PROD = process.env.NODE_ENV === 'production';
 app.set('trust proxy', 1);
 
 // Security
-app.use(helmet({ contentSecurityPolicy: false }));
+// cross-origin CORP so email clients can load logo images (e.g. /iseven_logo_dark.png)
+app.use(helmet({ contentSecurityPolicy: false, crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 app.use(cors({
   origin: process.env.CLIENT_URL || (PROD ? false : 'http://localhost:5173'),
   credentials: true,
