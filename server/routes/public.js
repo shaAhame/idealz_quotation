@@ -43,6 +43,7 @@ router.get('/:token', async (req, res) => {
       payContact: [brand.email, b.waD].filter(Boolean).join('  |  '),
       terms: termsFor(brand),
       branchLabel: shortLabel(q.branch),
+      showBranchLine: brand.showBranchLine !== false,
       addr: b.addr,
       phone: phoneLine(b),
       footer: (isCommon ? brand.commonBranches : [b.key]).map(getBranch).map(x => ({ name: x.label, addr: x.addr, ph: phoneLine(x) })),
@@ -122,8 +123,8 @@ function buildPDF() {
   doc.setFontSize(14).setFont('helvetica','bold').setTextColor(0,0,0).text('QUOTATION', 165, y+1, {align:'center'});
   doc.setFontSize(8.5).setFont('helvetica','normal').setTextColor(80,80,80)
     .text('Quotation #  ' + q.globalNum, 200, y+10, {align:'right'})
-    .text('Date:  ' + new Date(q.createdAt).toLocaleDateString('en-GB'), 200, y+15, {align:'right'})
-    .text('Branch:  ' + C.branchLabel, 200, y+20, {align:'right'});
+    .text('Date:  ' + new Date(q.createdAt).toLocaleDateString('en-GB'), 200, y+15, {align:'right'});
+  if (C.showBranchLine) doc.text('Branch:  ' + C.branchLabel, 200, y+20, {align:'right'});
 
   y += 30;
   doc.setLineWidth(0.6).setDrawColor(0).line(ML, y, 200, y);

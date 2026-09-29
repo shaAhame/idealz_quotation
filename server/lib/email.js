@@ -15,7 +15,7 @@ async function sendQuotationEmail(q, downloadUrl) {
   const digits = s => (s || '').replace(/\D/g, '');
   const b = {
     addr: br.addr,
-    wa: '94' + digits(br.waD).replace(/^0/, ''), waDisp: br.waD,
+    wa: digits(br.waD).replace(/^0/, '94'), waDisp: br.waD,
     ph: digits(br.phD), phDisp: br.phD,
   };
   const appUrl = (process.env.APP_URL || '').replace(/\/$/, '');

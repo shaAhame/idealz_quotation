@@ -49,8 +49,9 @@ async function generatePDF(q) {
       doc.fontSize(16).font('Helvetica-Bold').fillColor('#000').text('QUOTATION', 373, 46, { width: 179, align: 'center' });
       doc.fontSize(9).font('Helvetica').fillColor('#444')
         .text('Quotation #  ' + q.globalNum, 370, 78, { width: 185, align: 'right' })
-        .text('Date:  ' + new Date(q.createdAt).toLocaleDateString('en-GB'), 370, 91, { width: 185, align: 'right' })
-        .text('Branch:  ' + shortLabel(q.branch), 370, 104, { width: 185, align: 'right' });
+        .text('Date:  ' + new Date(q.createdAt).toLocaleDateString('en-GB'), 370, 91, { width: 185, align: 'right' });
+      if (brand.showBranchLine !== false)
+        doc.text('Branch:  ' + shortLabel(q.branch), 370, 104, { width: 185, align: 'right' });
 
       let y = 135;
 

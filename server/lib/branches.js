@@ -38,6 +38,7 @@ const BRANDS = {
     // Absolute URL for the email header; GitHub raw is reliably loaded by Gmail's image proxy
     emailLogoUrl: 'https://raw.githubusercontent.com/shaAhame/idealz_quotation/main/client/public/iseven_logo_dark.png',
     socials: [],
+    showBranchLine: false, // no "Branch:" line in the PDF header
     bank: {
       accountName: 'ISEVEN MOBILES (PVT) LTD',
       accountNo: '0010628947001',
@@ -53,7 +54,7 @@ const BRANCHES = {
   Prime:   { brand: 'idealz', label: 'iDealz Prime',         addr: 'No. 86, Galle Road, Colombo 04',     waD: '0777 243 243', phD: '0112 556 565' },
   Marino:  { brand: 'idealz', label: 'iDealz Marino Mall',   addr: '590-9A, Marino Mall, Colombo 03',    waD: '0777 656 565', phD: '0112 585 758' },
   Liberty: { brand: 'idealz', label: 'iDealz Liberty Plaza', addr: '01-64, Liberty Plaza, Colombo 03',   waD: '0777 655 565', phD: '0112 575 357' },
-  ISeven:  { brand: 'iseven', label: 'iSeven Mobiles',       addr: '63, First Floor, Liberty Plaza, Colombo 03', waD: '0777 559 955', phD: null },
+  ISeven:  { brand: 'iseven', label: 'iSeven Mobiles',       addr: '63, First Floor, Liberty Plaza, Colombo 03', waD: '+94 777 559 955', phD: null },
 };
 
 function getBranch(key) {
