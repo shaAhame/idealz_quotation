@@ -29,7 +29,7 @@ const BRANDS = {
   },
   iseven: {
     name: 'iSeven Mobiles',
-    company: 'iSeven Mobiles', // TODO: confirm legal name for cheques
+    company: 'iSeven Mobiles (Pvt) Ltd',
     tagline: null,
     email: 'info@iseven.lk',
     web: null,
@@ -38,7 +38,13 @@ const BRANDS = {
     // Absolute URL for the email header; GitHub raw is reliably loaded by Gmail's image proxy
     emailLogoUrl: 'https://raw.githubusercontent.com/shaAhame/idealz_quotation/main/client/public/iseven_logo_dark.png',
     socials: [],
-    bank: null, // TODO: bank details to be provided
+    bank: {
+      accountName: 'ISEVEN MOBILES (PVT) LTD',
+      accountNo: '0010628947001',
+      bank: 'AMANA BANK',
+      branch: 'PETTAH',
+      swift: 'AMNALKLX', // Amana Bank's SWIFT code (same for all its accounts)
+    },
     commonBranches: ['ISeven'],
   },
 };
