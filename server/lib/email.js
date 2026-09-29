@@ -20,8 +20,9 @@ async function sendQuotationEmail(q, downloadUrl) {
   };
   const appUrl = (process.env.APP_URL || '').replace(/\/$/, '');
   const F = "font-family:'DM Sans',Arial,sans-serif;";
-  const headerHtml = brand.emailLogoFile && appUrl
-    ? `<img src="${appUrl}/${brand.emailLogoFile}" alt="${brand.name}" width="220" style="display:block;margin:0 auto;width:220px;height:auto;border:0">`
+  const logoUrl = brand.emailLogoUrl || (brand.emailLogoFile && appUrl ? `${appUrl}/${brand.emailLogoFile}` : null);
+  const headerHtml = logoUrl
+    ? `<img src="${logoUrl}" alt="${brand.name}" width="220" style="display:block;margin:0 auto;width:220px;height:auto;border:0">`
     : `<div style="${F}font-size:32px;font-weight:700;color:#ffffff;letter-spacing:-0.5px">${brand.name}</div>`;
   const taglineHtml = brand.tagline
     ? `<div style="display:inline-block;background:#1a1a1a;border:1px solid #333;border-radius:20px;padding:4px 14px;margin-top:8px">

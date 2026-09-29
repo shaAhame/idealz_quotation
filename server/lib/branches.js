@@ -35,6 +35,8 @@ const BRANDS = {
     web: null,
     logoFile: 'iseven_logo.png',
     emailLogoFile: 'iseven_logo_dark.png',
+    // Absolute URL for the email header; GitHub raw is reliably loaded by Gmail's image proxy
+    emailLogoUrl: 'https://raw.githubusercontent.com/shaAhame/idealz_quotation/main/client/public/iseven_logo_dark.png',
     socials: [],
     bank: null, // TODO: bank details to be provided
     commonBranches: ['ISeven'],
