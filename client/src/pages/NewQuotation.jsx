@@ -20,7 +20,7 @@ export default function NewQuotation() {
     quotationType: 'COMMON',
     branch: user?.branch || 'Prime',
   });
-  const [items, setItems] = useState([{ id: 1, qty: 1, desc: '', price: '' }]);
+  const [items, setItems] = useState([{ id: 1, qty: 1, desc: '', price: '', discount: '' }]);
   const [saving, setSaving] = useState(false);
   const [sending, setSending] = useState(false);
   const [downloading, setDownloading] = useState(false);
@@ -31,12 +31,16 @@ export default function NewQuotation() {
   const [errors, setErrors] = useState({});
 
   const setF = (k, v) => setForm(f => ({ ...f, [k]: v }));
-  const addItem = () => setItems(i => [...i, { id: Date.now(), qty: 1, desc: '', price: '' }]);
+  const addItem = () => setItems(i => [...i, { id: Date.now(), qty: 1, desc: '', price: '', discount: '' }]);
   const removeItem = id => setItems(i => i.filter(x => x.id !== id));
   const updateItem = (id, k, v) => setItems(i => i.map(x => x.id === id ? { ...x, [k]: v } : x));
 
   const validItems = items.filter(i => i.qty && i.desc && i.price && +i.price > 0);
-  const sub = validItems.reduce((s, i) => s + (+i.qty * +i.price), 0);
+  const lineGross = i => (+i.qty || 0) * (+i.price || 0);
+  const lineDisc  = i => Math.min(Math.max(+i.discount || 0, 0), lineGross(i));
+  const lineTotal = i => lineGross(i) - lineDisc(i);
+  const sub = validItems.reduce((s, i) => s + lineTotal(i), 0);
+  const totalDisc = validItems.reduce((s, i) => s + lineDisc(i), 0);
   const { sscl, vat, total } = calcTax(sub, form.taxMode);
 
   const validate = () => {
@@ -56,7 +60,7 @@ export default function NewQuotation() {
       const { data } = await api.post('/quotations', {
         ...form,
         items: validItems.map(i => ({
-          qty: +i.qty, desc: i.desc, price: +i.price, total: +i.qty * +i.price
+          qty: +i.qty, desc: i.desc, price: +i.price, discount: lineDisc(i), total: lineTotal(i)
         }))
       });
       setSavedId(data.id);
@@ -259,6 +263,7 @@ export default function NewQuotation() {
               <tr>
                 <th>Qty</th><th>Description</th>
                 <th style={{ textAlign:'right' }}>Unit price (Rs.)</th>
+                <th style={{ textAlign:'right' }}>Discount (Rs.)</th>
                 <th style={{ textAlign:'right' }}>Total (Rs.)</th>
                 <th></th>
               </tr>
@@ -269,8 +274,9 @@ export default function NewQuotation() {
                   <td><input type="number" min="1" value={item.qty} onChange={e => updateItem(item.id,'qty',e.target.value)} style={{ width:40, textAlign:'center' }} /></td>
                   <td><input type="text" value={item.desc} onChange={e => updateItem(item.id,'desc',e.target.value)} placeholder="Item description" /></td>
                   <td><input type="number" min="0" step="0.01" value={item.price} onChange={e => updateItem(item.id,'price',e.target.value)} placeholder="0.00" style={{ textAlign:'right' }} /></td>
+                  <td><input type="number" min="0" step="0.01" value={item.discount} onChange={e => updateItem(item.id,'discount',e.target.value)} placeholder="0.00" style={{ textAlign:'right' }} title="Rupee discount for this line (taken off qty × unit price)" /></td>
                   <td style={{ fontWeight:600, fontSize:13, textAlign:'right', paddingRight:12 }}>
-                    {item.qty && item.price ? fmtRs(+item.qty * +item.price) : '—'}
+                    {item.qty && item.price ? fmtRs(lineTotal(item)) : '—'}
                   </td>
                   <td><button className="btn btn-icon" style={{ color:'var(--danger)' }} onClick={() => removeItem(item.id)}><Icons.Trash /></button></td>
                 </tr>
@@ -280,6 +286,7 @@ export default function NewQuotation() {
         </div>
         <div style={{ display:'flex', justifyContent:'flex-end' }}>
           <div className="totals-box">
+            {totalDisc > 0 && <div className="total-line" style={{ color:'var(--danger)' }}><span>Total discount</span><span>- {fmtRs(totalDisc)}</span></div>}
             <div className="total-line"><span>Sub total</span><span>{fmtRs(sub)}</span></div>
             {form.taxMode === 'VAT18_SSCL25' && <div className="total-line"><span>SSCL 2.5%</span><span>{fmtRs(sscl)}</span></div>}
             {(form.taxMode === 'VAT18' || form.taxMode === 'VAT18_SSCL25') && <div className="total-line"><span>VAT 18%</span><span>{fmtRs(vat)}</span></div>}

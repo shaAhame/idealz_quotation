@@ -52,7 +52,14 @@ router.post('/', auth, async (req, res) => {
     // Admin can override branch, managers use their own branch
     const quotationBranch = req.user.role === 'ADMIN' && branch ? branch : req.user.branch;
 
-    const sub = items.reduce((s, i) => s + (Number(i.qty) * Number(i.price)), 0);
+    // Per-line rupee discount, clamped to 0..line gross; line total = qty*price - discount
+    const cleanItems = items.map(i => {
+      const qty = Number(i.qty) || 0, price = Number(i.price) || 0;
+      const gross = qty * price;
+      const discount = Math.min(Math.max(Number(i.discount) || 0, 0), gross);
+      return { qty, desc: String(i.desc || ''), price, discount, total: gross - discount };
+    });
+    const sub = cleanItems.reduce((s, i) => s + i.total, 0);
     const { sscl, vat, total } = calcTax(sub, taxMode);
     const globalNum = await getNextNum();
 
@@ -62,7 +69,7 @@ router.post('/', auth, async (req, res) => {
         clientName, clientAddr: clientAddr || null, clientEmail,
         clientPhone: clientPhone || null, taxMode,
         quotationType: quotationType || 'COMMON',
-        items, subTotal: sub, vatAmount: vat, ssclAmount: sscl, total,
+        items: cleanItems, subTotal: sub, vatAmount: vat, ssclAmount: sscl, total,
         notes: notes || null, status: 'DRAFT',
       },
       include: { manager: { select: { name: true } } },

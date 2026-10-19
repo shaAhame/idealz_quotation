@@ -142,14 +142,21 @@ function buildPDF() {
   doc.setLineWidth(0.3).setDrawColor(180,180,180).line(ML, y, 200, y);
   y += 5;
 
+  const hasDisc = q.items.some(it => Number(it.discount) > 0);
+  const n2 = v => Number(v||0).toLocaleString('en-LK',{minimumFractionDigits:2,maximumFractionDigits:2});
   doc.autoTable({
     startY: y,
-    head: [['QTY','DESCRIPTION','UNIT PRICE','TOTAL']],
-    body: q.items.map(it => [it.qty, it.desc, Number(it.price).toLocaleString('en-LK',{minimumFractionDigits:2}), Number(it.total).toLocaleString('en-LK',{minimumFractionDigits:2})]),
+    head: [hasDisc ? ['QTY','DESCRIPTION','UNIT PRICE','DISCOUNT','TOTAL'] : ['QTY','DESCRIPTION','UNIT PRICE','TOTAL']],
+    body: q.items.map(it => hasDisc
+      ? [it.qty, it.desc, n2(it.price), Number(it.discount) > 0 ? '- ' + n2(it.discount) : '-', n2(it.total)]
+      : [it.qty, it.desc, n2(it.price), n2(it.total)]),
+    didParseCell: d => { if (hasDisc && d.section === 'body' && d.column.index === 3 && d.cell.raw !== '-') d.cell.styles.textColor = [185,28,28]; },
     headStyles: { fillColor:[74,74,74], textColor:255, fontStyle:'bold', fontSize:8.5 },
     bodyStyles: { fontSize:8.5, textColor:[30,30,30] },
     alternateRowStyles: { fillColor:[249,249,249] },
-    columnStyles: { 0:{halign:'center',cellWidth:14}, 1:{cellWidth:100}, 2:{halign:'right',cellWidth:38}, 3:{halign:'right',cellWidth:38} },
+    columnStyles: hasDisc
+      ? { 0:{halign:'center',cellWidth:14}, 1:{cellWidth:72}, 2:{halign:'right',cellWidth:36}, 3:{halign:'right',cellWidth:32}, 4:{halign:'right',cellWidth:36} }
+      : { 0:{halign:'center',cellWidth:14}, 1:{cellWidth:100}, 2:{halign:'right',cellWidth:38}, 3:{halign:'right',cellWidth:38} },
     margin: { left:ML, right:10 },
     styles: { lineColor:[220,220,220], lineWidth:0.2 },
   });

@@ -79,25 +79,32 @@ async function generatePDF(q) {
       y += 10;
 
       // ITEMS TABLE
-      const colX = [ML, ML + 50, ML + 350, ML + 430];
-      const colW = [45, 300, 80, 80];
+      const hasDisc = items.some(it => Number(it.discount) > 0);
+      const fmtN = v => Number(v || 0).toLocaleString('en-LK', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      // QTY | DESCRIPTION | UNIT PRICE | [DISCOUNT] | TOTAL
+      const colX = hasDisc ? [ML, ML + 50, ML + 280, ML + 360, ML + 435] : [ML, ML + 50, ML + 350, null, ML + 430];
+      const colW = hasDisc ? [45, 225, 75, 70, 75] : [45, 300, 80, null, 80];
 
       doc.rect(ML, y, W, 22).fill('#4a4a4a');
       doc.fontSize(8.5).font('Helvetica-Bold').fillColor('#fff')
         .text('QTY',         colX[0], y + 7, { width: colW[0], align: 'center' })
         .text('DESCRIPTION', colX[1], y + 7, { width: colW[1] })
         .text('UNIT PRICE',  colX[2], y + 7, { width: colW[2], align: 'right' })
-        .text('TOTAL',       colX[3], y + 7, { width: colW[3], align: 'right' });
+        .text('TOTAL',       colX[4], y + 7, { width: colW[4], align: 'right' });
+      if (hasDisc) doc.text('DISCOUNT', colX[3], y + 7, { width: colW[3], align: 'right' });
       y += 22;
 
       items.forEach((it, i) => {
-        const rowH = 20;
+        doc.fontSize(8.5).font('Helvetica');
+        const rowH = Math.max(20, doc.heightOfString(String(it.desc), { width: colW[1] }) + 12);
         if (i % 2 === 1) doc.rect(ML, y, W, rowH).fill('#f9f9f9');
-        doc.fontSize(8.5).font('Helvetica').fillColor('#111')
+        const disc = Number(it.discount) || 0;
+        doc.fillColor('#111')
           .text(String(it.qty),  colX[0], y + 6, { width: colW[0], align: 'center' })
           .text(String(it.desc), colX[1], y + 6, { width: colW[1] })
-          .text(Number(it.price).toLocaleString('en-LK', { minimumFractionDigits: 2 }), colX[2], y + 6, { width: colW[2], align: 'right' })
-          .text(Number(it.total).toLocaleString('en-LK', { minimumFractionDigits: 2 }), colX[3], y + 6, { width: colW[3], align: 'right' });
+          .text(fmtN(it.price), colX[2], y + 6, { width: colW[2], align: 'right' })
+          .text(fmtN(it.total), colX[4], y + 6, { width: colW[4], align: 'right' });
+        if (hasDisc) doc.fillColor(disc ? '#b91c1c' : '#999').text(disc ? '- ' + fmtN(disc) : '-', colX[3], y + 6, { width: colW[3], align: 'right' });
         doc.moveTo(ML, y + rowH).lineTo(555, y + rowH).lineWidth(0.3).stroke('#ddd');
         y += rowH;
       });

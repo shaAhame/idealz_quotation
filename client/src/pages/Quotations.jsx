@@ -148,6 +148,7 @@ export function QuotationDetail() {
   if (!q) return null;
 
   const items = typeof q.items === 'string' ? JSON.parse(q.items) : q.items;
+  const hasDisc = items.some(it => Number(it.discount) > 0);
   const { sscl, vat } = calcTax(q.subTotal, q.taxMode);
   const dlUrl = downloadUrl || `${window.location.origin}/download/${q.downloadToken}`;
 
@@ -220,12 +221,13 @@ export function QuotationDetail() {
 
       <div className="card" style={{ padding:0, marginBottom:16 }}>
         <table className="data-table">
-          <thead><tr><th style={{ width:50 }}>Qty</th><th>Description</th><th style={{ textAlign:'right' }}>Unit price</th><th style={{ textAlign:'right' }}>Total</th></tr></thead>
+          <thead><tr><th style={{ width:50 }}>Qty</th><th>Description</th><th style={{ textAlign:'right' }}>Unit price</th>{hasDisc && <th style={{ textAlign:'right' }}>Discount</th>}<th style={{ textAlign:'right' }}>Total</th></tr></thead>
           <tbody>
             {items.map((it, i) => (
               <tr key={i}>
                 <td>{it.qty}</td><td>{it.desc}</td>
                 <td style={{ textAlign:'right' }}>{fmtRs(it.price)}</td>
+                {hasDisc && <td style={{ textAlign:'right', color:'var(--danger)' }}>{+it.discount > 0 ? '- ' + fmtRs(it.discount) : '—'}</td>}
                 <td style={{ textAlign:'right', fontWeight:600 }}>{fmtRs(it.total)}</td>
               </tr>
             ))}
