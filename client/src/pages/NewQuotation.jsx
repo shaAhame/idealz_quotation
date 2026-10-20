@@ -1,6 +1,6 @@
 // client/src/pages/NewQuotation.jsx
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useState, useEffect } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
 import api from '../utils/api';
 import { TAX_MODES, calcTax, fmtRs } from '../utils/tax';
 import { useToast } from '../hooks/useToast';
@@ -13,6 +13,10 @@ export default function NewQuotation() {
   const toast = useToast();
   const { user } = useAuth();
   const isAdmin = user?.role === 'ADMIN';
+  const { id: editId } = useParams();          // present on /quotations/:id/edit
+  const isEdit = Boolean(editId);
+  const [loadingEdit, setLoadingEdit] = useState(isEdit);
+  const [editInfo, setEditInfo] = useState(null); // { globalNum, status }
 
   const [form, setForm] = useState({
     clientName: '', clientAddr: '', clientEmail: '',
@@ -20,24 +24,46 @@ export default function NewQuotation() {
     quotationType: 'COMMON',
     branch: user?.branch || 'Prime',
   });
-  const [items, setItems] = useState([{ id: 1, qty: 1, desc: '', price: '', discount: '' }]);
+  const [items, setItems] = useState([{ id: 1, qty: 1, desc: '', price: '', unitDiscount: '' }]);
   const [saving, setSaving] = useState(false);
   const [sending, setSending] = useState(false);
   const [downloading, setDownloading] = useState(false);
-  const [savedId, setSavedId] = useState(null);
+  const [savedId, setSavedId] = useState(editId || null);
   const [emailSent, setEmailSent] = useState(false);
   const [downloadUrl, setDownloadUrl] = useState('');
   const [copied, setCopied] = useState(false);
   const [errors, setErrors] = useState({});
 
+  // Load the saved quotation into the form when editing
+  useEffect(() => {
+    if (!isEdit) return;
+    api.get(`/quotations/${editId}`).then(({ data: q }) => {
+      setForm({
+        clientName: q.clientName || '', clientAddr: q.clientAddr || '', clientEmail: q.clientEmail || '',
+        clientPhone: q.clientPhone || '', taxMode: q.taxMode, notes: q.notes || '',
+        quotationType: q.quotationType || 'COMMON', branch: q.branch,
+      });
+      const its = typeof q.items === 'string' ? JSON.parse(q.items) : q.items;
+      setItems(its.map((it, n) => ({
+        id: n + 1, qty: it.qty, desc: it.desc, price: it.price,
+        unitDiscount: +it.unitDiscount || (+it.discount && +it.qty ? +it.discount / +it.qty : '') || '',
+      })));
+      setEditInfo({ globalNum: q.globalNum, status: q.status });
+    }).catch(err => {
+      toast(err.response?.data?.error || 'Could not load quotation', 'error');
+      nav('/quotations');
+    }).finally(() => setLoadingEdit(false));
+  }, [editId]);
+
   const setF = (k, v) => setForm(f => ({ ...f, [k]: v }));
-  const addItem = () => setItems(i => [...i, { id: Date.now(), qty: 1, desc: '', price: '', discount: '' }]);
+  const addItem = () => setItems(i => [...i, { id: Date.now(), qty: 1, desc: '', price: '', unitDiscount: '' }]);
   const removeItem = id => setItems(i => i.filter(x => x.id !== id));
   const updateItem = (id, k, v) => setItems(i => i.map(x => x.id === id ? { ...x, [k]: v } : x));
 
   const validItems = items.filter(i => i.qty && i.desc && i.price && +i.price > 0);
   const lineGross = i => (+i.qty || 0) * (+i.price || 0);
-  const lineDisc  = i => Math.min(Math.max(+i.discount || 0, 0), lineGross(i));
+  const unitDisc  = i => Math.min(Math.max(+i.unitDiscount || 0, 0), +i.price || 0);
+  const lineDisc  = i => unitDisc(i) * (+i.qty || 0);
   const lineTotal = i => lineGross(i) - lineDisc(i);
   const sub = validItems.reduce((s, i) => s + lineTotal(i), 0);
   const totalDisc = validItems.reduce((s, i) => s + lineDisc(i), 0);
@@ -57,13 +83,18 @@ export default function NewQuotation() {
     if (!validate()) return null;
     setSaving(true);
     try {
-      const { data } = await api.post('/quotations', {
+      const payload = {
         ...form,
         items: validItems.map(i => ({
-          qty: +i.qty, desc: i.desc, price: +i.price, discount: lineDisc(i), total: lineTotal(i)
+          qty: +i.qty, desc: i.desc, price: +i.price, unitDiscount: unitDisc(i), discount: lineDisc(i), total: lineTotal(i)
         }))
-      });
+      };
+      // First save creates the quotation; every later save updates the same one
+      const { data } = savedId
+        ? await api.put(`/quotations/${savedId}`, payload)
+        : await api.post('/quotations', payload);
       setSavedId(data.id);
+      setEditInfo(e => e || { globalNum: data.globalNum, status: data.status });
       return data.id;
     } catch (err) {
       toast(err.response?.data?.error || 'Failed to save', 'error');
@@ -75,12 +106,11 @@ export default function NewQuotation() {
 
   const handleSave = async () => {
     const id = await doSave();
-    if (id) { toast('Quotation saved!', 'success'); nav(`/quotations/${id}`); }
+    if (id) { toast(isEdit ? 'Changes saved!' : 'Quotation saved!', 'success'); nav(`/quotations/${id}`); }
   };
 
   const handleSend = async () => {
-    let id = savedId;
-    if (!id) id = await doSave();
+    const id = await doSave(); // always save latest changes before sending
     if (!id) return;
     setSending(true);
     try {
@@ -96,8 +126,7 @@ export default function NewQuotation() {
   };
 
   const handlePDF = async () => {
-    let id = savedId;
-    if (!id) id = await doSave();
+    const id = await doSave(); // always save latest changes before the PDF
     if (!id) return;
     setDownloading(true);
     try {
@@ -110,7 +139,7 @@ export default function NewQuotation() {
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `${pdfPrefix(form.branch)}-Quotation-${id}.pdf`;
+      a.download = `${pdfPrefix(form.branch)}-Quotation-${editInfo?.globalNum ?? ''}.pdf`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -132,14 +161,24 @@ export default function NewQuotation() {
 
   const taxInfo = TAX_MODES.find(t => t.id === form.taxMode);
 
+  if (loadingEdit) return <div style={{ padding:40, textAlign:'center', color:'var(--text3)' }}>Loading…</div>;
+
   return (
     <div>
       <div style={{ display:'flex', justifyContent:'space-between', alignItems:'flex-start', marginBottom:24 }}>
         <div>
-          <div className="page-title">New Quotation</div>
-          <div className="page-subtitle">Fill in client details, select tax format, add items</div>
+          {isEdit && <button className="btn btn-sm" style={{ marginBottom:10 }} onClick={() => nav(`/quotations/${editId}`)}>← Cancel</button>}
+          <div className="page-title">{isEdit ? `Edit Quotation #${editInfo?.globalNum ?? ''}` : 'New Quotation'}</div>
+          <div className="page-subtitle">{isEdit ? 'Change anything below — the quotation number stays the same' : 'Fill in client details, select tax format, add items'}</div>
         </div>
       </div>
+
+      {isEdit && editInfo && editInfo.status !== 'DRAFT' && !emailSent && (
+        <div className="alert alert-info" style={{ marginBottom:16 }}>
+          This quotation was already emailed to the client. After you save, their download link shows the <strong>updated</strong> version.
+          Click <strong>Send via email</strong> if you want to notify them again.
+        </div>
+      )}
 
       {emailSent && (
         <div className="alert alert-success" style={{ marginBottom:16 }}>
@@ -263,7 +302,7 @@ export default function NewQuotation() {
               <tr>
                 <th>Qty</th><th>Description</th>
                 <th style={{ textAlign:'right' }}>Unit price (Rs.)</th>
-                <th style={{ textAlign:'right' }}>Discount (Rs.)</th>
+                <th style={{ textAlign:'right' }}>Discount / unit (Rs.)</th>
                 <th style={{ textAlign:'right' }}>Total (Rs.)</th>
                 <th></th>
               </tr>
@@ -274,7 +313,10 @@ export default function NewQuotation() {
                   <td><input type="number" min="1" value={item.qty} onChange={e => updateItem(item.id,'qty',e.target.value)} style={{ width:40, textAlign:'center' }} /></td>
                   <td><input type="text" value={item.desc} onChange={e => updateItem(item.id,'desc',e.target.value)} placeholder="Item description" /></td>
                   <td><input type="number" min="0" step="0.01" value={item.price} onChange={e => updateItem(item.id,'price',e.target.value)} placeholder="0.00" style={{ textAlign:'right' }} /></td>
-                  <td><input type="number" min="0" step="0.01" value={item.discount} onChange={e => updateItem(item.id,'discount',e.target.value)} placeholder="0.00" style={{ textAlign:'right' }} title="Rupee discount for this line (taken off qty × unit price)" /></td>
+                  <td>
+                    <input type="number" min="0" step="0.01" value={item.unitDiscount} onChange={e => updateItem(item.id,'unitDiscount',e.target.value)} placeholder="0.00" style={{ textAlign:'right' }} title="Discount for ONE unit — multiplied by the quantity automatically" />
+                    {+item.unitDiscount > 0 && +item.qty > 1 && <div style={{ fontSize:10, color:'var(--danger)', textAlign:'right', paddingRight:4, whiteSpace:'nowrap' }}>× {item.qty} = −{lineDisc(item).toLocaleString('en-LK')}</div>}
+                  </td>
                   <td style={{ fontWeight:600, fontSize:13, textAlign:'right', paddingRight:12 }}>
                     {item.qty && item.price ? fmtRs(lineTotal(item)) : '—'}
                   </td>
@@ -286,8 +328,9 @@ export default function NewQuotation() {
         </div>
         <div style={{ display:'flex', justifyContent:'flex-end' }}>
           <div className="totals-box">
+            {totalDisc > 0 && <div className="total-line"><span>Total before discount</span><span>{fmtRs(sub + totalDisc)}</span></div>}
             {totalDisc > 0 && <div className="total-line" style={{ color:'var(--danger)' }}><span>Total discount</span><span>- {fmtRs(totalDisc)}</span></div>}
-            <div className="total-line"><span>Sub total</span><span>{fmtRs(sub)}</span></div>
+            <div className="total-line"><span>{totalDisc > 0 ? 'Sub total (after discount)' : 'Sub total'}</span><span>{fmtRs(sub)}</span></div>
             {form.taxMode === 'VAT18_SSCL25' && <div className="total-line"><span>SSCL 2.5%</span><span>{fmtRs(sscl)}</span></div>}
             {(form.taxMode === 'VAT18' || form.taxMode === 'VAT18_SSCL25') && <div className="total-line"><span>VAT 18%</span><span>{fmtRs(vat)}</span></div>}
             {form.taxMode === 'FLAT205' && <div className="total-line"><span>Tax 20.5%</span><span>{fmtRs(total - sub)}</span></div>}
@@ -310,7 +353,7 @@ export default function NewQuotation() {
           <Icons.Download /> {downloading ? 'Generating…' : 'Download PDF'}
         </button>
         <button className="btn" onClick={handleSave} disabled={saving||sending}>
-          <Icons.File /> {saving ? 'Saving…' : 'Save draft'}
+          <Icons.File /> {saving ? 'Saving…' : isEdit ? 'Save changes' : 'Save draft'}
         </button>
         <button className="btn btn-primary" onClick={handleSend} disabled={saving||sending}>
           <Icons.Mail /> {sending ? 'Sending…' : 'Send via email'}

@@ -31,9 +31,10 @@ function ProtectedLayout() {
         <div className="page-content">
           <Routes>
             <Route path="/" element={<Dashboard />} />
-            <Route path="/new" element={<NewQuotation />} />
+            <Route path="/new" element={<NewQuotation key="new" />} />
             <Route path="/quotations" element={<QuotationsList />} />
             <Route path="/quotations/:id" element={<QuotationDetail />} />
+            <Route path="/quotations/:id/edit" element={<NewQuotation key="edit" />} />
             <Route path="/branch/:branch" element={<BranchRoute />} />
             <Route path="/users" element={user.role === 'ADMIN' ? <UsersPage /> : <Navigate to="/" />} />
             <Route path="/password" element={<ChangePassword />} />

@@ -81,30 +81,46 @@ async function generatePDF(q) {
       // ITEMS TABLE
       const hasDisc = items.some(it => Number(it.discount) > 0);
       const fmtN = v => Number(v || 0).toLocaleString('en-LK', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-      // QTY | DESCRIPTION | UNIT PRICE | [DISCOUNT] | TOTAL
-      const colX = hasDisc ? [ML, ML + 50, ML + 280, ML + 360, ML + 435] : [ML, ML + 50, ML + 350, null, ML + 430];
-      const colW = hasDisc ? [45, 225, 75, 70, 75] : [45, 300, 80, null, 80];
+      const gross = it => (Number(it.qty) || 0) * (Number(it.price) || 0);
+      // With discounts: QTY | DESCRIPTION | UNIT PRICE | BEFORE DISCOUNT | DISCOUNT | AFTER DISCOUNT
+      // Without:        QTY | DESCRIPTION | UNIT PRICE | TOTAL
+      const cols = hasDisc
+        ? [ { h: 'QTY', w: 32, a: 'center' }, { h: 'DESCRIPTION', w: 158 }, { h: 'UNIT PRICE', w: 72, a: 'right' },
+            { h: 'BEFORE DISCOUNT', w: 82, a: 'right' }, { h: 'DISCOUNT', w: 78, a: 'right' }, { h: 'AFTER DISCOUNT', w: 83, a: 'right' } ]
+        : [ { h: 'QTY', w: 45, a: 'center' }, { h: 'DESCRIPTION', w: 300 }, { h: 'UNIT PRICE', w: 80, a: 'right' }, { h: 'TOTAL', w: 80, a: 'right' } ];
+      let cx = ML;
+      cols.forEach((c, i) => { c.x = cx; cx += c.w + (i === 0 && !hasDisc ? 5 : 2); });
+      if (!hasDisc) { cols[2].x = ML + 350; cols[3].x = ML + 430; }
+      const PAD = 4;
 
-      doc.rect(ML, y, W, 22).fill('#4a4a4a');
-      doc.fontSize(8.5).font('Helvetica-Bold').fillColor('#fff')
-        .text('QTY',         colX[0], y + 7, { width: colW[0], align: 'center' })
-        .text('DESCRIPTION', colX[1], y + 7, { width: colW[1] })
-        .text('UNIT PRICE',  colX[2], y + 7, { width: colW[2], align: 'right' })
-        .text('TOTAL',       colX[4], y + 7, { width: colW[4], align: 'right' });
-      if (hasDisc) doc.text('DISCOUNT', colX[3], y + 7, { width: colW[3], align: 'right' });
-      y += 22;
+      const headH = 22;
+      doc.rect(ML, y, W, headH).fill('#4a4a4a');
+      doc.fontSize(hasDisc ? 7.5 : 8.5).font('Helvetica-Bold').fillColor('#fff');
+      cols.forEach(c => doc.text(c.h, c.x, y + (hasDisc ? 8 : 7), { width: c.w - (c.a === 'right' ? PAD : 0), align: c.a || 'left', lineBreak: false }));
+      y += headH;
 
       items.forEach((it, i) => {
         doc.fontSize(8.5).font('Helvetica');
-        const rowH = Math.max(20, doc.heightOfString(String(it.desc), { width: colW[1] }) + 12);
-        if (i % 2 === 1) doc.rect(ML, y, W, rowH).fill('#f9f9f9');
         const disc = Number(it.discount) || 0;
+        const qty = Number(it.qty) || 0;
+        const showEach = hasDisc && disc > 0 && qty > 1;
+        const unitD = Number(it.unitDiscount) || (qty ? disc / qty : 0);
+        const rowH = Math.max(showEach ? 28 : 20, doc.heightOfString(String(it.desc), { width: cols[1].w }) + 12);
+        if (i % 2 === 1) doc.rect(ML, y, W, rowH).fill('#f9f9f9');
+        const R = c => ({ width: c.w - PAD, align: 'right' });
         doc.fillColor('#111')
-          .text(String(it.qty),  colX[0], y + 6, { width: colW[0], align: 'center' })
-          .text(String(it.desc), colX[1], y + 6, { width: colW[1] })
-          .text(fmtN(it.price), colX[2], y + 6, { width: colW[2], align: 'right' })
-          .text(fmtN(it.total), colX[4], y + 6, { width: colW[4], align: 'right' });
-        if (hasDisc) doc.fillColor(disc ? '#b91c1c' : '#999').text(disc ? '- ' + fmtN(disc) : '-', colX[3], y + 6, { width: colW[3], align: 'right' });
+          .text(String(it.qty),  cols[0].x, y + 6, { width: cols[0].w, align: 'center' })
+          .text(String(it.desc), cols[1].x, y + 6, { width: cols[1].w })
+          .text(fmtN(it.price),  cols[2].x, y + 6, R(cols[2]));
+        if (hasDisc) {
+          doc.fillColor('#111').text(fmtN(gross(it)), cols[3].x, y + 6, R(cols[3]));
+          doc.fillColor(disc ? '#b91c1c' : '#999').text(disc ? '- ' + fmtN(disc) : '-', cols[4].x, y + 6, R(cols[4]));
+          if (showEach) doc.fontSize(7).fillColor('#b91c1c').text(fmtN(unitD) + ' x ' + qty, cols[4].x, y + 17, R(cols[4])).fontSize(8.5);
+          doc.font('Helvetica-Bold').fillColor('#111').text(fmtN(it.total), cols[5].x, y + 6, R(cols[5]));
+          if (showEach) doc.font('Helvetica').fontSize(7).fillColor('#777').text(fmtN(it.total / qty) + ' each', cols[5].x, y + 17, R(cols[5]));
+        } else {
+          doc.text(fmtN(it.total), cols[3].x, y + 6, R(cols[3]));
+        }
         doc.moveTo(ML, y + rowH).lineTo(555, y + rowH).lineWidth(0.3).stroke('#ddd');
         y += rowH;
       });
@@ -132,17 +148,22 @@ async function generatePDF(q) {
 
       // TOTALS right side
       let ty = payY;
+      const grossTotal = items.reduce((s, it) => s + gross(it), 0);
+      const discTotal = items.reduce((s, it) => s + (Number(it.discount) || 0), 0);
       const totLines = [
-        ['Sub Total', fmtRs(sub)],
+        hasDisc ? ['Total Before Discount', fmtRs(grossTotal)] : null,
+        hasDisc ? ['Total Discount', '- ' + fmtRs(discTotal), '#b91c1c'] : null,
+        [hasDisc ? 'Sub Total (After Discount)' : 'Sub Total', fmtRs(sub)],
         q.taxMode === 'VAT18_SSCL25' ? ['SSCL 2.5%', fmtRs(sscl)] : null,
         (q.taxMode === 'VAT18' || q.taxMode === 'VAT18_SSCL25') ? ['VAT 18%', fmtRs(vat)] : null,
         q.taxMode === 'FLAT205' ? ['Tax 20.5%', fmtRs(total - sub)] : null,
         q.taxMode === 'VAT_INCLUSIVE' ? ['Incl. VAT', fmtRs(vat)] : null,
       ].filter(Boolean);
 
-      totLines.forEach(([label, val]) => {
-        doc.fontSize(8.5).font('Helvetica').fillColor('#555').text(label, 350, ty, { width: 100 });
-        doc.fillColor('#111').text(val, 350, ty, { width: 205, align: 'right' });
+      const TX = hasDisc ? 330 : 350, TW = 555 - TX;
+      totLines.forEach(([label, val, color]) => {
+        doc.fontSize(8.5).font('Helvetica').fillColor(color || '#555').text(label, TX, ty, { width: 120 });
+        doc.fillColor(color || '#111').text(val, TX, ty, { width: TW, align: 'right' });
         ty += 13;
       });
 

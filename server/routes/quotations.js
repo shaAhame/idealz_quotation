@@ -43,6 +43,20 @@ router.get('/stats', auth, async (req, res) => {
   } catch (e) { res.status(500).json({ error: 'Server error' }); }
 });
 
+// Discount is entered per unit (unitDiscount) and multiplied by qty.
+// discount = line discount (unitDiscount x qty), clamped to 0..line gross; total = gross - discount
+function buildItems(items) {
+  return items.map(i => {
+    const qty = Number(i.qty) || 0, price = Number(i.price) || 0;
+    const gross = qty * price;
+    const unitDiscount = Math.min(Math.max(Number(i.unitDiscount) || 0, 0), price);
+    const discount = i.unitDiscount !== undefined
+      ? unitDiscount * qty
+      : Math.min(Math.max(Number(i.discount) || 0, 0), gross); // older clients sent a line discount
+    return { qty, desc: String(i.desc || ''), price, unitDiscount: i.unitDiscount !== undefined ? unitDiscount : (qty ? discount / qty : 0), discount, total: gross - discount };
+  });
+}
+
 router.post('/', auth, async (req, res) => {
   try {
     const { clientName, clientAddr, clientEmail, clientPhone, taxMode, items, notes, quotationType, branch } = req.body;
@@ -52,13 +66,7 @@ router.post('/', auth, async (req, res) => {
     // Admin can override branch, managers use their own branch
     const quotationBranch = req.user.role === 'ADMIN' && branch ? branch : req.user.branch;
 
-    // Per-line rupee discount, clamped to 0..line gross; line total = qty*price - discount
-    const cleanItems = items.map(i => {
-      const qty = Number(i.qty) || 0, price = Number(i.price) || 0;
-      const gross = qty * price;
-      const discount = Math.min(Math.max(Number(i.discount) || 0, 0), gross);
-      return { qty, desc: String(i.desc || ''), price, discount, total: gross - discount };
-    });
+    const cleanItems = buildItems(items);
     const sub = cleanItems.reduce((s, i) => s + i.total, 0);
     const { sscl, vat, total } = calcTax(sub, taxMode);
     const globalNum = await getNextNum();
@@ -85,6 +93,37 @@ router.get('/:id', auth, async (req, res) => {
     if (req.user.role !== 'ADMIN' && q.branch !== req.user.branch) return res.status(403).json({ error: 'Forbidden' });
     res.json(q);
   } catch (e) { res.status(500).json({ error: 'Server error' }); }
+});
+
+// PUT /quotations/:id — edit a saved quotation (keeps its number, status and download link)
+router.put('/:id', auth, async (req, res) => {
+  try {
+    const existing = await prisma.quotation.findUnique({ where: { id: req.params.id } });
+    if (!existing) return res.status(404).json({ error: 'Not found' });
+    if (req.user.role !== 'ADMIN' && existing.branch !== req.user.branch) return res.status(403).json({ error: 'Forbidden' });
+
+    const { clientName, clientAddr, clientEmail, clientPhone, taxMode, items, notes, quotationType, branch } = req.body;
+    if (!clientName || !clientEmail || !taxMode || !Array.isArray(items) || !items.length)
+      return res.status(400).json({ error: 'Missing required fields' });
+
+    const cleanItems = buildItems(items);
+    const sub = cleanItems.reduce((s, i) => s + i.total, 0);
+    const { sscl, vat, total } = calcTax(sub, taxMode);
+
+    const quotation = await prisma.quotation.update({
+      where: { id: existing.id },
+      data: {
+        branch: req.user.role === 'ADMIN' && branch ? branch : existing.branch,
+        clientName, clientAddr: clientAddr || null, clientEmail,
+        clientPhone: clientPhone || null, taxMode,
+        quotationType: quotationType || existing.quotationType,
+        items: cleanItems, subTotal: sub, vatAmount: vat, ssclAmount: sscl, total,
+        notes: notes || null,
+      },
+      include: { manager: { select: { name: true } } },
+    });
+    res.json(quotation);
+  } catch (e) { console.error(e); res.status(500).json({ error: 'Server error: ' + e.message }); }
 });
 
 router.post('/:id/send', auth, async (req, res) => {

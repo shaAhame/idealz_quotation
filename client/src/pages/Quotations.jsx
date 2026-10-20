@@ -149,6 +149,9 @@ export function QuotationDetail() {
 
   const items = typeof q.items === 'string' ? JSON.parse(q.items) : q.items;
   const hasDisc = items.some(it => Number(it.discount) > 0);
+  const grossOf = it => (Number(it.qty) || 0) * (Number(it.price) || 0);
+  const grossTotal = items.reduce((s, it) => s + grossOf(it), 0);
+  const discTotal = items.reduce((s, it) => s + (Number(it.discount) || 0), 0);
   const { sscl, vat } = calcTax(q.subTotal, q.taxMode);
   const dlUrl = downloadUrl || `${window.location.origin}/download/${q.downloadToken}`;
 
@@ -165,6 +168,9 @@ export function QuotationDetail() {
           </div>
         </div>
         <div style={{ display:'flex', gap:8 }}>
+          <button className="btn" onClick={() => nav(`/quotations/${id}/edit`)}>
+            <Icons.Edit /> Edit
+          </button>
           <button className="btn" onClick={downloadPDF}>
             <Icons.Download /> PDF
           </button>
@@ -221,13 +227,14 @@ export function QuotationDetail() {
 
       <div className="card" style={{ padding:0, marginBottom:16 }}>
         <table className="data-table">
-          <thead><tr><th style={{ width:50 }}>Qty</th><th>Description</th><th style={{ textAlign:'right' }}>Unit price</th>{hasDisc && <th style={{ textAlign:'right' }}>Discount</th>}<th style={{ textAlign:'right' }}>Total</th></tr></thead>
+          <thead><tr><th style={{ width:50 }}>Qty</th><th>Description</th><th style={{ textAlign:'right' }}>Unit price</th>{hasDisc && <th style={{ textAlign:'right' }}>Before discount</th>}{hasDisc && <th style={{ textAlign:'right' }}>Discount</th>}<th style={{ textAlign:'right' }}>{hasDisc ? 'After discount' : 'Total'}</th></tr></thead>
           <tbody>
             {items.map((it, i) => (
               <tr key={i}>
                 <td>{it.qty}</td><td>{it.desc}</td>
                 <td style={{ textAlign:'right' }}>{fmtRs(it.price)}</td>
-                {hasDisc && <td style={{ textAlign:'right', color:'var(--danger)' }}>{+it.discount > 0 ? '- ' + fmtRs(it.discount) : '—'}</td>}
+                {hasDisc && <td style={{ textAlign:'right' }}>{fmtRs(grossOf(it))}</td>}
+                {hasDisc && <td style={{ textAlign:'right', color:'var(--danger)' }}>{+it.discount > 0 ? <>- {fmtRs(it.discount)}{+it.qty > 1 && <div style={{ fontSize:11 }}>{fmtRs(+it.unitDiscount || it.discount / it.qty)} × {it.qty}</div>}</> : '—'}</td>}
                 <td style={{ textAlign:'right', fontWeight:600 }}>{fmtRs(it.total)}</td>
               </tr>
             ))}
@@ -237,7 +244,9 @@ export function QuotationDetail() {
 
       <div style={{ display:'flex', justifyContent:'flex-end', marginBottom:16 }}>
         <div className="totals-box">
-          <div className="total-line"><span>Sub total</span><span>{fmtRs(q.subTotal)}</span></div>
+          {hasDisc && <div className="total-line"><span>Total before discount</span><span>{fmtRs(grossTotal)}</span></div>}
+          {hasDisc && <div className="total-line" style={{ color:'var(--danger)' }}><span>Total discount</span><span>- {fmtRs(discTotal)}</span></div>}
+          <div className="total-line"><span>{hasDisc ? 'Sub total (after discount)' : 'Sub total'}</span><span>{fmtRs(q.subTotal)}</span></div>
           {q.taxMode === 'VAT18_SSCL25' && <div className="total-line"><span>SSCL 2.5%</span><span>{fmtRs(q.ssclAmount)}</span></div>}
           {(q.taxMode === 'VAT18' || q.taxMode === 'VAT18_SSCL25') && <div className="total-line"><span>VAT 18%</span><span>{fmtRs(q.vatAmount)}</span></div>}
           {q.taxMode === 'FLAT205' && <div className="total-line"><span>Tax 20.5%</span><span>{fmtRs(q.total - q.subTotal)}</span></div>}

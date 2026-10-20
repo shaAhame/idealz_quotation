@@ -146,16 +146,25 @@ function buildPDF() {
   const n2 = v => Number(v||0).toLocaleString('en-LK',{minimumFractionDigits:2,maximumFractionDigits:2});
   doc.autoTable({
     startY: y,
-    head: [hasDisc ? ['QTY','DESCRIPTION','UNIT PRICE','DISCOUNT','TOTAL'] : ['QTY','DESCRIPTION','UNIT PRICE','TOTAL']],
-    body: q.items.map(it => hasDisc
-      ? [it.qty, it.desc, n2(it.price), Number(it.discount) > 0 ? '- ' + n2(it.discount) : '-', n2(it.total)]
-      : [it.qty, it.desc, n2(it.price), n2(it.total)]),
-    didParseCell: d => { if (hasDisc && d.section === 'body' && d.column.index === 3 && d.cell.raw !== '-') d.cell.styles.textColor = [185,28,28]; },
-    headStyles: { fillColor:[74,74,74], textColor:255, fontStyle:'bold', fontSize:8.5 },
+    head: [hasDisc ? ['QTY','DESCRIPTION','UNIT PRICE','BEFORE DISCOUNT','DISCOUNT','AFTER DISCOUNT'] : ['QTY','DESCRIPTION','UNIT PRICE','TOTAL']],
+    body: q.items.map(it => {
+      if (!hasDisc) return [it.qty, it.desc, n2(it.price), n2(it.total)];
+      const disc = Number(it.discount) || 0, qty = Number(it.qty) || 0;
+      const after = n2(it.total) + (disc > 0 && qty > 1 ? '\\n' + n2(it.total / qty) + ' each' : '');
+      const unitD = Number(it.unitDiscount) || (qty ? disc / qty : 0);
+      const discCell = disc > 0 ? '- ' + n2(disc) + (qty > 1 ? '\\n' + n2(unitD) + ' x ' + qty : '') : '-';
+      return [it.qty, it.desc, n2(it.price), n2(qty * (Number(it.price) || 0)), discCell, after];
+    }),
+    didParseCell: d => {
+      if (!hasDisc || d.section !== 'body') return;
+      if (d.column.index === 4 && d.cell.raw !== '-') d.cell.styles.textColor = [185,28,28];
+      if (d.column.index === 5) d.cell.styles.fontStyle = 'bold';
+    },
+    headStyles: { fillColor:[74,74,74], textColor:255, fontStyle:'bold', fontSize: hasDisc ? 7.5 : 8.5 },
     bodyStyles: { fontSize:8.5, textColor:[30,30,30] },
     alternateRowStyles: { fillColor:[249,249,249] },
     columnStyles: hasDisc
-      ? { 0:{halign:'center',cellWidth:14}, 1:{cellWidth:72}, 2:{halign:'right',cellWidth:36}, 3:{halign:'right',cellWidth:32}, 4:{halign:'right',cellWidth:36} }
+      ? { 0:{halign:'center',cellWidth:12}, 1:{cellWidth:54}, 2:{halign:'right',cellWidth:28}, 3:{halign:'right',cellWidth:32}, 4:{halign:'right',cellWidth:30}, 5:{halign:'right',cellWidth:34} }
       : { 0:{halign:'center',cellWidth:14}, 1:{cellWidth:100}, 2:{halign:'right',cellWidth:38}, 3:{halign:'right',cellWidth:38} },
     margin: { left:ML, right:10 },
     styles: { lineColor:[220,220,220], lineWidth:0.2 },
@@ -177,9 +186,12 @@ function buildPDF() {
   }
 
   let ty = doc.lastAutoTable.finalY + 8;
-  [['Sub Total',fmtRs(q.subTotal)], q.taxMode==='VAT18_SSCL25'?['SSCL 2.5%',fmtRs(q.sscl)]:null, (q.taxMode==='VAT18'||q.taxMode==='VAT18_SSCL25')?['VAT 18%',fmtRs(q.vat)]:null, q.taxMode==='FLAT205'?['Tax 20.5%',fmtRs(q.total-q.subTotal)]:null, q.taxMode==='VAT_INCLUSIVE'?['Incl. VAT',fmtRs(q.vat)]:null].filter(Boolean).forEach(([label,val]) => {
-    doc.setFontSize(8.5).setFont('helvetica','normal').setTextColor(100,100,100).text(label, 145, ty);
-    doc.setTextColor(30,30,30).text(val, 200, ty, {align:'right'});
+  const grossTotal = q.items.reduce((s,it) => s + (Number(it.qty)||0)*(Number(it.price)||0), 0);
+  const discTotal = q.items.reduce((s,it) => s + (Number(it.discount)||0), 0);
+  const TX = hasDisc ? 120 : 145;
+  [hasDisc?['Total Before Discount',fmtRs(grossTotal)]:null, hasDisc?['Total Discount','- '+fmtRs(discTotal),[185,28,28]]:null, [hasDisc?'Sub Total (After Discount)':'Sub Total',fmtRs(q.subTotal)], q.taxMode==='VAT18_SSCL25'?['SSCL 2.5%',fmtRs(q.sscl)]:null, (q.taxMode==='VAT18'||q.taxMode==='VAT18_SSCL25')?['VAT 18%',fmtRs(q.vat)]:null, q.taxMode==='FLAT205'?['Tax 20.5%',fmtRs(q.total-q.subTotal)]:null, q.taxMode==='VAT_INCLUSIVE'?['Incl. VAT',fmtRs(q.vat)]:null].filter(Boolean).forEach(([label,val,col]) => {
+    doc.setFontSize(8.5).setFont('helvetica','normal').setTextColor(...(col||[100,100,100])).text(label, TX, ty);
+    doc.setTextColor(...(col||[30,30,30])).text(val, 200, ty, {align:'right'});
     ty += 5;
   });
   ty += 2;
