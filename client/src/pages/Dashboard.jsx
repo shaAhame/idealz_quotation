@@ -6,7 +6,7 @@ import { fmtRs, fmtDate, TAX_LABELS } from '../utils/tax';
 import { Icons } from '../components/Icons';
 import { BRANCHES, BRANCH_INFO, branchShort, branchBadge } from '../utils/branches';
 
-const STATUS_CLS  = { DRAFT: 'badge-draft', SENT: 'badge-sent', VIEWED: 'badge-viewed' };
+import { statusBadge } from '../utils/status';
 
 export default function Dashboard() {
   const [stats, setStats] = useState(null);
@@ -70,7 +70,7 @@ export default function Dashboard() {
                   <td style={{color:'var(--text2)'}}>{q.manager?.name}</td>
                   <td style={{color:'var(--text2)',fontSize:12}}>{TAX_LABELS[q.taxMode]}</td>
                   <td style={{fontWeight:600}}>{fmtRs(q.total)}</td>
-                  <td><span className={`badge ${STATUS_CLS[q.status]}`}>{q.status.toLowerCase()}</span></td>
+                  <td><span className={`badge ${statusBadge(q).cls}`}>{statusBadge(q).label}</span></td>
                   <td style={{color:'var(--text3)',fontSize:12}}>{fmtDate(q.createdAt)}</td>
                   <td><button className="btn btn-icon" onClick={e=>{e.stopPropagation();nav(`/quotations/${q.id}`);}}><Icons.Eye /></button></td>
                 </tr>

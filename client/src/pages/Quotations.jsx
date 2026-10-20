@@ -7,7 +7,7 @@ import { useToast } from '../hooks/useToast';
 import { Icons } from '../components/Icons';
 import { branchLabel, branchShort, branchBadge, pdfPrefix } from '../utils/branches';
 
-const STATUS_CLS  = { DRAFT:'badge-draft', SENT:'badge-sent', VIEWED:'badge-viewed' };
+import { statusBadge, DELIVERY_TEXT } from '../utils/status';
 
 export function QuotationsList({ branchFilter }) {
   const [data, setData] = useState({ quotations:[], total:0, pages:1 });
@@ -50,7 +50,7 @@ export function QuotationsList({ branchFilter }) {
                   <td><span className={`badge ${branchBadge(q.branch)}`}>{branchShort(q.branch)}</span></td>
                   <td style={{ color:'var(--text2)', fontSize:12 }}>{TAX_LABELS[q.taxMode]}</td>
                   <td style={{ fontWeight:600 }}>{fmtRs(q.total)}</td>
-                  <td><span className={`badge ${STATUS_CLS[q.status]}`}>{q.status.toLowerCase()}</span></td>
+                  <td><span className={`badge ${statusBadge(q).cls}`}>{statusBadge(q).label}</span></td>
                   <td style={{ color:'var(--text3)', fontSize:12 }}>{fmtDate(q.createdAt)}</td>
                   <td><button className="btn btn-icon"><Icons.Eye /></button></td>
                 </tr>
@@ -163,7 +163,7 @@ export function QuotationDetail() {
           <div className="page-title">Quotation #{q.globalNum}</div>
           <div style={{ display:'flex', gap:8, marginTop:6 }}>
             <span className={`badge ${branchBadge(q.branch)}`}>{branchShort(q.branch)}</span>
-            <span className={`badge ${STATUS_CLS[q.status]}`}>{q.status.toLowerCase()}</span>
+            <span className={`badge ${statusBadge(q).cls}`}>{statusBadge(q).label}</span>
             <span style={{ fontSize:12, color:'var(--text3)' }}>{TAX_LABELS[q.taxMode]}</span>
           </div>
         </div>
@@ -194,6 +194,30 @@ export function QuotationDetail() {
           </div>
         </div>
       )}
+
+      {q.status !== 'DRAFT' && (() => {
+        const d = DELIVERY_TEXT[q.deliveryStatus];
+        const toneColor = { ok:'var(--success)', warn:'var(--warning)', bad:'var(--danger)' };
+        const dt = v => v ? new Date(v).toLocaleString('en-GB', { day:'2-digit', month:'2-digit', year:'numeric', hour:'numeric', minute:'2-digit', hour12:true }) : '';
+        const rows = [
+          ['Email sent', dt(q.emailSentAt), null],
+          ['Delivery', d ? `${d.text}${q.deliveryAt ? ' · ' + dt(q.deliveryAt) : ''}` : 'Waiting for Brevo to confirm…', d ? toneColor[d.tone] : 'var(--text3)'],
+          q.deliveryNote && d?.tone !== 'ok' ? ['Reason', q.deliveryNote, 'var(--text3)'] : null,
+          ['Opened link', q.viewCount ? `${q.viewCount} time${q.viewCount > 1 ? 's' : ''} · first ${dt(q.firstViewedAt)}${q.viewCount > 1 ? ' · last ' + dt(q.lastViewedAt) : ''}` : 'Not yet', q.viewCount ? 'var(--text)' : 'var(--text3)'],
+          ['Downloaded PDF', q.downloadCount ? `${q.downloadCount} time${q.downloadCount > 1 ? 's' : ''} · last ${dt(q.lastDownloadedAt)}` : 'Not yet', q.downloadCount ? 'var(--text)' : 'var(--text3)'],
+        ].filter(Boolean);
+        return (
+          <div className="card card-sm" style={{ marginBottom:16 }}>
+            <div style={{ fontSize:11, color:'var(--text3)', marginBottom:6, textTransform:'uppercase', letterSpacing:'0.06em' }}>Customer tracking</div>
+            <table style={{ fontSize:13, width:'100%' }}><tbody>
+              {rows.map(([k, v, c]) => (
+                <tr key={k}><td style={{ color:'var(--text3)', padding:'3px 0', width:140, verticalAlign:'top' }}>{k}</td><td style={{ padding:'3px 0', color: c || 'var(--text)', fontWeight: k === 'Delivery' && d ? 600 : 400 }}>{v}</td></tr>
+              ))}
+            </tbody></table>
+            <div style={{ fontSize:11, color:'var(--text3)', marginTop:6 }}>Views by logged-in staff are not counted.</div>
+          </div>
+        );
+      })()}
 
       <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:16, marginBottom:16 }}>
         <div className="card card-sm">

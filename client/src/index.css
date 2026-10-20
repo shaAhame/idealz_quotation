@@ -94,6 +94,8 @@ table.data-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .badge-sent { background: #f0fdf4; color: var(--success); border-color: #bbf7d0; }
 .badge-draft { background: #fefce8; color: var(--warning); border-color: #fef08a; }
 .badge-viewed { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; }
+.badge-delivered { background: #ecfeff; color: #0e7490; border-color: #a5f3fc; }
+.badge-failed { background: #fef2f2; color: var(--danger); border-color: #fecaca; }
 
 /* Tax selector */
 .tax-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 14px; }

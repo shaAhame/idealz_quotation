@@ -39,8 +39,20 @@ model Quotation {
   status        Status        @default(DRAFT)
   downloadToken String        @unique @default(uuid())
   emailSentAt   DateTime?
+  // Email delivery (from Brevo webhook) and customer activity on the download link
+  brevoMessageId   String?
+  deliveryStatus   String?    // DELIVERED | DEFERRED | SOFT_BOUNCE | BOUNCED | BLOCKED | INVALID | SPAM | ERROR
+  deliveryAt       DateTime?
+  deliveryNote     String?
+  viewCount        Int        @default(0)
+  firstViewedAt    DateTime?
+  lastViewedAt     DateTime?
+  downloadCount    Int        @default(0)
+  lastDownloadedAt DateTime?
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
+
+  @@index([brevoMessageId])
 }
 
 model Counter {

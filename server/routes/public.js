@@ -4,6 +4,35 @@ const prisma = require('../lib/prisma');
 const fs = require('fs');
 const { getBranch, shortLabel, phoneLine, termsFor, bankRows, logoPath } = require('../lib/branches');
 
+const jwt = require('jsonwebtoken');
+
+// Is this request from a logged-in staff member? (the app keeps its JWT in localStorage,
+// which the download page can read because it is on the same site)
+async function isStaff(req) {
+  const t = (req.headers.authorization || '').replace('Bearer ', '');
+  if (!t) return false;
+  try {
+    const { id } = jwt.verify(t, process.env.JWT_SECRET);
+    return Boolean(await prisma.user.findUnique({ where: { id } }));
+  } catch { return false; }
+}
+
+// POST /download/:token/track  { type: 'view' | 'download' }
+router.post('/:token/track', async (req, res) => {
+  try {
+    const q = await prisma.quotation.findUnique({ where: { downloadToken: req.params.token } });
+    if (!q) return res.status(404).json({ ok: false });
+    if (await isStaff(req)) return res.json({ ok: true, counted: false, staff: true });
+    const now = new Date();
+    const data = req.body?.type === 'download'
+      ? { downloadCount: { increment: 1 }, lastDownloadedAt: now }
+      : { viewCount: { increment: 1 }, lastViewedAt: now, ...(q.firstViewedAt ? {} : { firstViewedAt: now }) };
+    if (q.status === 'SENT') data.status = 'VIEWED';
+    await prisma.quotation.update({ where: { id: q.id }, data });
+    res.json({ ok: true, counted: true });
+  } catch (e) { console.error('track error', e.message); res.json({ ok: false }); }
+});
+
 const logoCache = {};
 function logoData(file) {
   if (!file) return null;
@@ -17,10 +46,6 @@ router.get('/:token', async (req, res) => {
   try {
     const q = await prisma.quotation.findUnique({ where: { downloadToken: req.params.token } });
     if (!q) return res.status(404).send('<html><body style="font-family:sans-serif;text-align:center;padding:60px"><h2>Quotation not found</h2></body></html>');
-
-    if (q.status === 'SENT') {
-      prisma.quotation.update({ where: { id: q.id }, data: { status: 'VIEWED' } }).catch(() => {});
-    }
 
     const items = typeof q.items === 'string' ? JSON.parse(q.items) : q.items;
     let sscl = 0, vat = 0, total = q.subTotal;
@@ -227,6 +252,20 @@ function buildPDF() {
   return doc;
 }
 
+// Record a customer view / download (staff who are logged in are not counted;
+// link-preview bots that don't run JavaScript are not counted either)
+function track(type) {
+  try {
+    const t = localStorage.getItem('token');
+    fetch(location.pathname.replace(/\\/$/, '') + '/track', {
+      method: 'POST', keepalive: true,
+      headers: Object.assign({ 'Content-Type': 'application/json' }, t ? { Authorization: 'Bearer ' + t } : {}),
+      body: JSON.stringify({ type: type }),
+    }).catch(function(){});
+  } catch (e) {}
+}
+track('view');
+
 // Set up download button on click (works on all devices including iOS)
 document.getElementById('dlBtn').addEventListener('click', function(e) {
   e.preventDefault();
@@ -251,6 +290,7 @@ document.getElementById('dlBtn').addEventListener('click', function(e) {
     document.body.removeChild(a);
     setTimeout(() => URL.revokeObjectURL(url), 5000);
 
+    track('download');
     note.textContent = '✓ PDF ready! Check your Downloads or Files app.';
     note.className = 'note success';
   } catch(e) {

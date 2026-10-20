@@ -134,13 +134,13 @@ async function sendQuotationEmail(q, downloadUrl) {
   };
 
   try {
-    await sendViaBrevo(payload);
+    return await sendViaBrevo(payload);
   } catch (e) {
     // If the brand's own address isn't verified in Brevo yet, send from the
     // verified iDealz address instead; replies still go to the brand's inbox.
     if (brand.email === FALLBACK_SENDER || !/sender/i.test(e.message)) throw e;
     console.warn(`Sender ${brand.email} rejected by Brevo (${e.message}); retrying from ${FALLBACK_SENDER}`);
-    await sendViaBrevo({ ...payload, sender: { name: label, email: FALLBACK_SENDER } });
+    return await sendViaBrevo({ ...payload, sender: { name: label, email: FALLBACK_SENDER } });
   }
 }
 
@@ -162,6 +162,7 @@ async function sendViaBrevo(payload) {
 
   const result = await response.json();
   console.log('Email sent via Brevo API:', result.messageId, 'from', payload.sender.email);
+  return result.messageId || null;
 }
 
 module.exports = { sendQuotationEmail };

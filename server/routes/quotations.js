@@ -133,8 +133,11 @@ router.post('/:id/send', auth, async (req, res) => {
     if (req.user.role !== 'ADMIN' && q.branch !== req.user.branch) return res.status(403).json({ error: 'Forbidden' });
     const baseUrl = process.env.APP_URL || `${req.protocol}://${req.get('host')}`;
     const downloadUrl = `${baseUrl}/download/${q.downloadToken}`;
-    await sendQuotationEmail(q, downloadUrl);
-    await prisma.quotation.update({ where: { id: q.id }, data: { status: 'SENT', emailSentAt: new Date() } });
+    const messageId = await sendQuotationEmail(q, downloadUrl);
+    await prisma.quotation.update({ where: { id: q.id }, data: {
+      status: q.status === 'VIEWED' ? 'VIEWED' : 'SENT', emailSentAt: new Date(),
+      brevoMessageId: messageId, deliveryStatus: null, deliveryAt: null, deliveryNote: null,
+    } });
     res.json({ ok: true, downloadUrl });
   } catch (e) { console.error(e); res.status(500).json({ error: 'Failed to send email: ' + e.message }); }
 });

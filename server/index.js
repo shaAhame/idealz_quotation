@@ -9,6 +9,7 @@ const rateLimit = require('express-rate-limit');
 const authRoutes       = require('./routes/auth');
 const quotationRoutes  = require('./routes/quotations');
 const publicRoutes     = require('./routes/public');
+const webhookRoutes    = require('./routes/webhooks');
 
 const app  = express();
 const PORT = process.env.PORT || 3001;
@@ -35,6 +36,7 @@ app.use(express.json({ limit: '10mb' }));
 app.use('/api/auth',        authRoutes);
 app.use('/api/quotations',  quotationRoutes);
 app.use('/download',        publicRoutes);
+app.use('/webhooks',        webhookRoutes);
 
 // Serve React build in production
 if (PROD) {
