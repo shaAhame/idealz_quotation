@@ -12,7 +12,7 @@ router.post('/login', async (req, res) => {
     if (!email || !password) return res.status(400).json({ error: 'Email and password required' });
 
     const user = await prisma.user.findUnique({ where: { email: email.toLowerCase() } });
-    if (!user) return res.status(401).json({ error: 'Invalid credentials' });
+    if (!user || user.active === false) return res.status(401).json({ error: 'Invalid credentials' });
 
     const valid = await bcrypt.compare(password, user.password);
     if (!valid) return res.status(401).json({ error: 'Invalid credentials' });
@@ -48,14 +48,44 @@ router.post('/users', auth, adminOnly, async (req, res) => {
 
 // List users (admin only)
 router.get('/users', auth, adminOnly, async (req, res) => {
-  const users = await prisma.user.findMany({ select: { id: true, name: true, email: true, branch: true, role: true, createdAt: true } });
-  res.json(users);
+  try {
+    const users = await prisma.user.findMany({
+      where: { active: true },
+      select: { id: true, name: true, email: true, branch: true, role: true, createdAt: true, _count: { select: { quotations: true } } },
+      orderBy: { createdAt: 'asc' },
+    });
+    res.json(users.map(({ _count, ...u }) => ({ ...u, quotationCount: _count.quotations })));
+  } catch (e) { console.error(e); res.status(500).json({ error: 'Server error' }); }
 });
 
 // Delete user (admin only)
+// A user who never created a quotation is deleted. A user with quotations is deactivated:
+// hidden from the list, cannot log in (and is signed out at once), but their quotations
+// keep showing who made them. Their email is freed so it can be used for a new account.
 router.delete('/users/:id', auth, adminOnly, async (req, res) => {
-  await prisma.user.delete({ where: { id: req.params.id } });
-  res.json({ ok: true });
+  try {
+    const user = await prisma.user.findUnique({ where: { id: req.params.id }, include: { _count: { select: { quotations: true } } } });
+    if (!user || user.active === false) return res.status(404).json({ error: 'User not found' });
+    if (user.id === req.user.id) return res.status(400).json({ error: "You can't remove your own account" });
+    if (user.role === 'ADMIN') {
+      const admins = await prisma.user.count({ where: { role: 'ADMIN', active: true } });
+      if (admins <= 1) return res.status(400).json({ error: "Can't remove the last admin" });
+    }
+
+    const count = user._count.quotations;
+    if (count === 0) {
+      await prisma.user.delete({ where: { id: user.id } });
+      return res.json({ ok: true, mode: 'deleted' });
+    }
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { active: false, deactivatedAt: new Date(), email: `removed-${Date.now()}-${user.email}` },
+    });
+    res.json({ ok: true, mode: 'deactivated', quotations: count });
+  } catch (e) {
+    console.error('Delete user error:', e);
+    res.status(500).json({ error: 'Server error: ' + e.message });
+  }
 });
 
 // Change password

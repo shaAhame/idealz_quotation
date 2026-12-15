@@ -40,12 +40,14 @@ export function UsersPage() {
   };
 
   const remove = async (id, name) => {
-    if (!window.confirm(`Delete user "${name}"? This cannot be undone.`)) return;
+    if (!window.confirm(`Remove "${name}"?\n\nThey will no longer be able to log in. Any quotations they created are kept.`)) return;
     try {
-      await api.delete(`/auth/users/${id}`);
-      toast('User deleted');
+      const { data } = await api.delete(`/auth/users/${id}`);
+      toast(data.mode === 'deactivated'
+        ? `${name} removed. They can no longer log in; their ${data.quotations} quotation${data.quotations > 1 ? 's are' : ' is'} kept.`
+        : `${name} deleted`, 'success');
       load();
-    } catch { toast('Failed to delete user', 'error'); }
+    } catch (err) { toast(err.response?.data?.error || 'Failed to delete user', 'error'); }
   };
 
   return (
